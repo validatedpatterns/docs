@@ -1,0 +1,63 @@
+---
+title: "Partner results: Eugo"
+weight: 60
+aliases: /vllm-ray-inference-server/partner-results/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="partner-results-vllm-ray"]
+== Partner results: Eugo
+
+Eugo measured its next release build against the upstream `vllm/vllm-openai` v0.33.0 image, with Qwen2.5-0.5B-Instruct on one NVIDIA DGX Spark shared with other jobs, in Docker containers, not on {ocp}. The Eugo build runs a vLLM development snapshot taken after 0.33.0 branched off, plus Eugo's fixes. Every start was a new container with empty compile caches, with the model files already in memory and the image already on the machine. Both sides got the same settings apart from the attention setting that the table names. Some of those settings were not the defaults. Every run in the table gave vLLM 12% of GPU memory (vLLM's default is 92%, this pattern's 85%), because the NVIDIA DGX Spark's GPU shares its memory with the CPU and with those other jobs. In the rows that name `--safetensors-load-strategy eager`, both sides used it in place of vLLM's default weight loading. Each lead is the median of the differences over paired rounds.
+
+[cols="3,3,3,2",options="header"]
+|===
+|Against upstream vLLM 0.33.0 |How the servers ran |Eugo sooner by (median) |Eugo sooner in
+
+|As shipped, with no attention setting on either side
+|Plain `vllm serve`, both sides with `--safetensors-load-strategy eager`, to the first streamed token
+|93.6 seconds (71%); median starts 131.3 seconds and 36.2 seconds, so upstream's took 3.6 times as long
+|12 of 12 rounds
+
+|As shipped, with only the 12% GPU memory setting
+|Plain `vllm serve`, both sides with vLLM's default weight loading, to the first streamed token
+|169.5 seconds (77%); median starts 219.4 seconds and 48.4 seconds, so upstream's took 4.5 times as long
+|12 of 12 rounds
+
+|As shipped
+|This pattern's Ray Serve LLM server, both sides with vLLM's default weight loading, to the first answer
+|159.8 seconds (70%). Upstream's engine was started again in 1 of its 17 launches (Eugo's in none), after vLLM's start-up memory check had stopped it; that launch, in round 1, is one the results count.
+|8 of 8 rounds
+
+|Tuned with `--attention-backend FLASHINFER` and TRT-LLM attention turned off
+|Plain `vllm serve`, both sides with `--safetensors-load-strategy eager`, to the first streamed token
+|10.8 seconds (21%)
+|12 of 12 rounds
+
+|Tuned with `--attention-backend TRITON_ATTN`
+|Plain `vllm serve`, both sides with `--safetensors-load-strategy eager`, to the first streamed token
+|14.1 seconds (28%)
+|12 of 12 rounds
+
+|Tuned with `--attention-backend FLASHINFER`
+|Plain `vllm serve`, both sides with `--safetensors-load-strategy eager`, to the first streamed token
+|17.5 seconds (30%)
+|12 of 12 rounds
+|===
+
+In the tuned runs, the vLLM start-up memory check stopped 2 of 36 upstream first tries and none of 12 Eugo first tries, too few to show a difference by Fisher's exact test. In the run with only the 12% GPU memory setting, every upstream and Eugo start succeeded on its first try (12 of 12 starts each).
+
+Against upstream as shipped, the time per output token was a tie, at one stream through this pattern's server, in a short check. Most of that time is set by the hardware: at one stream, each output token needs all of the model's weights, about 0.99 GB, read from memory, which at the NVIDIA DGX Spark's published memory bandwidth of 273 GB/s takes at least 3.6 ms of the measured 5.8 ms per token for both servers. The rest depends on the software and on how much of that bandwidth the GPU reaches; in this check both servers used FlashAttention-2 for attention.
+
+For the settings that each run used and what is not yet measured, see the link:https://github.com/eugo-inc/vllm-ray-inference-server#partner-results-eugo[Partner results: Eugo] section of the pattern README.
+
+[id="next-steps-vllm-ray-partner-results"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/[{vllm-ray-pattern}]
+* link:/patterns/vllm-ray-inference-server/getting-started/[Getting started]

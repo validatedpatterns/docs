@@ -1,0 +1,174 @@
+---
+title: vLLM Ray Inference Server
+date: 2026-11-08
+tier: sandbox
+summary: This pattern deploys a large language model (LLM) server on OpenShift and a notebook that benchmarks it on your own GPU, the same way every time, so that you can size GPUs and judge an upgrade from your own measurements. An optional comparison tells real speed changes from run-to-run noise.
+rh_products:
+  - Red Hat OpenShift Container Platform
+  - Red Hat OpenShift GitOps
+partners:
+  - Eugo
+industries:
+  - General
+focus_areas:
+  - AI
+aliases: /vllm-ray-inference-server/
+links:
+  github: https://github.com/eugo-inc/vllm-ray-inference-server
+  install: getting-started
+  arch: /images/vllm-ray-inference-server/architecture.svg
+  bugs: https://github.com/eugo-inc/vllm-ray-inference-server/issues
+  feedback: https://docs.google.com/forms/d/e/1FAIpQLScI76b6tD1WyPu2-d_9CCVDr3Fu5jYERthqLKJDUGwqBg7Vcg/viewform
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="about-vllm-ray-inference-server-pattern"]
+= About the {vllm-ray-pattern}
+
+The {vllm-ray-pattern} answers one question: is your LLM server fast enough, and does a change make it faster or slower, measured on your own GPU in a way that you can trust? It helps you decide how many GPUs to buy, and whether a new release or setting is faster, from your own measurements instead of someone else's benchmark. The pattern deploys a private large language model (LLM) server on {rh-ocp}, and a notebook that measures it. The notebook reports two measures for one GPU, at 1, 8, and 32 concurrent requests, which are requests that the server serves at the same time:
+
+* Throughput: the tokens per second that the server produces. A token is a word or a piece of a word.
+* Time to first token: how long a user waits for the start of an answer.
+
+Compared with the load that you expect, these give a starting estimate of how many GPUs you need. For this estimate, serve the model that you plan to use, as link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serving a different model] describes, because the default model is a small one.
+
+On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. Eugo maintains the pattern as community content in the {sandbox-tier-first}.
+
+[WARNING]
+====
+On {AWS}, the default installation creates a billable GPU instance (one `g6.2xlarge` instance with one NVIDIA L4 GPU). AWS only bills for this instance while it is running. However, be aware that uninstalling the pattern does not delete the instance. To delete the instance, see link:/patterns/vllm-ray-inference-server/getting-started/#uninstalling-the-vllm-ray-pattern[Uninstalling the pattern].
+
+The pattern does not create instances on other platforms.
+====
+
+[id="background-vllm-ray"]
+== Background
+
+The {vllm-ray-pattern} is for teams that serve a large language model on their own {ocp} cluster, and for teams that plan to and are choosing GPUs, not only for teams that already run vLLM. vLLM is an open source engine that runs large language models on GPUs efficiently. Ray Serve LLM is the serving layer from the open source Ray project for large language models, which runs vLLM, scales the number of vLLM replicas, and serves an OpenAI-compatible API. The pattern installs with one command, through {rh-gitops}.
+
+[id="problem-vllm-ray"]
+=== The problem
+
+Every team that serves an LLM has to answer the same question, again and again: is this server fast enough, and does a change make it faster or slower? Most teams cannot answer it with numbers that they can trust, because their numbers come from someone else's hardware, or change from one run to the next:
+
+* *Before buying GPUs:* the only numbers available are published benchmarks, measured on other hardware with other models. Teams that size from them can buy too few GPUs, so their users get slow answers, or too many, so GPUs sit idle and still cost money.
+* *Before an upgrade or a settings change:* teams time one run before the change and one run after. Two starts of the same server can differ in speed, so this comparison cannot tell a real improvement from noise. A slower release can reach users, or a real gain can be held back.
+* *After an incident:* a server image that installs the newest packages changes with every build. When the server gets slower, nobody can say whether the cause was their own change or a package that changed with the build.
+
+[id="how-pattern-avoids-vllm-ray"]
+=== How the pattern avoids it
+
+The pattern gives one fix for each cause:
+
+. *Numbers from your own hardware:* the notebook benchmarks the server on your own GPU, with the same requests every time. It reports throughput and time to first token at 1, 8, and 32 concurrent requests, which gives a starting estimate of how many GPUs you need.
+. *A reproducible build:* the server image installs every Python package link:/patterns/vllm-ray-inference-server/architecture/#pinned-versions-vllm-ray[pinned by hash], so a rebuild installs the same Python packages. They change only with a commit, which can be reviewed after an incident.
+. *A comparison that accounts for noise:* an link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[optional comparison] runs two server images or settings, such as your current one and a candidate, in repeated rounds next to identical copies. It reports a difference only when the difference is larger than the noise between starts and passes a statistical test.
+
+[id="alternatives-vllm-ray"]
+=== Why teams need it, and where it fits
+
+Teams need repeatable numbers from their own server on their own GPU, separated from the noise between starts. The alternatives each miss part of this:
+
+* Published benchmarks come from other hardware.
+* Timing a server by hand, for example with one run of GuideLLM, a benchmark tool for LLM servers, measures one server start, so it cannot tell a real change from noise. The optional comparison runs GuideLLM across repeated starts and tests the results.
+
+The pattern is a reference point for what open source vLLM and Ray do on your own GPU, measured the same way each time. It complements link:https://www.redhat.com/en/products/ai/inference[Red{nbsp}Hat AI Inference] and {rhoai}, which remain the supported servers.
+
+[id="design-decisions-vllm-ray"]
+=== Benefits of the design decisions
+
+* *Ray Serve LLM.* Unlike `vllm serve`, vLLM's own server, it can add vLLM replicas, copies of the engine, under load when given enough GPUs. Adding replicas is off by default.
+* *Upstream packages only.* Instead of a vendor's build, the image uses the vLLM, Ray, and PyTorch projects' releases, so results apply to what anyone can install.
+* *One Git repository.* Instead of a hand-built server, your fork describes the whole deployment, so every change can be reviewed.
+* *One pod.* Instead of KServe, a model-serving platform for Kubernetes, or KubeRay, an Operator that runs Ray clusters on Kubernetes, the server is one standard pod, with nothing more to install. It does not serve one model across several machines; {rhoai} offers KubeRay for that.
+
+[id="architecture-vllm-ray"]
+== Architecture
+
+.Architecture of the {vllm-ray-pattern}
+image::/images/vllm-ray-inference-server/architecture.svg[Diagram of the vLLM Ray Inference Server pattern. The Validated Patterns Operator and OpenShift GitOps deploy secrets management, GPU enablement, the inference server, and the notebook from your Git fork.]
+
+* The {validated-patterns-op} installs {rh-gitops} and points its Argo CD instance, the GitOps tool that applies the content of a Git repository to the cluster, at your fork.
+* {hashicorp-vault} and the {eso-op} deliver an optional Hugging Face token to the server as a Kubernetes secret. Only a gated model, which Hugging Face lets you download only after you accept its conditions, needs the token. The default model is not gated.
+* The {rh-nfd} and the NVIDIA GPU Operator prepare the GPU node, which a job of the pattern creates on AWS.
+* A `BuildConfig` object builds the server image inside the cluster. The server deployment runs one pod with Ray Serve LLM and the vLLM engine on one GPU.
+* A persistent volume claim keeps the model weights across pod restarts.
+* A JupyterLab notebook runs behind the OpenShift OAuth proxy and sends requests to the server through the in-cluster service.
+
+For details, see link:/patterns/vllm-ray-inference-server/architecture/[Architecture].
+
+[id="requirements-vllm-ray"]
+== Requirements
+
+Check the following before you install. For details, see link:/patterns/vllm-ray-inference-server/cluster-sizing/[Cluster sizing].
+
+* {ocp} 4.18 or later, with cluster administrator access.
+* One NVIDIA GPU node:
+** On {AWS}, the pattern creates the GPU node. Your AWS account needs enough GPU instance quota.
+** On other platforms, and on AWS clusters that were installed into existing subnets, add the GPU node yourself before you install.
+** The server runs on `amd64` nodes by default. For an `arm64` GPU node, see link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
+* 50 GiB of free ephemeral storage for the server image build, on a node without the `nvidia.com/gpu` taint. Ephemeral storage is the local disk space of a node for temporary files and container images. A taint keeps pods that do not tolerate it, such as the build, off the node.
+* A storage class that provisions persistent volumes dynamically.
+* The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled, because the cluster builds the server and notebook images itself and stores them in this registry.
+* Network access from the cluster to GitHub, PyPI, container registries, and Hugging Face, the source of the model.
+* Optional: a Hugging Face token, only to serve a gated model.
+* Your own fork of the pattern repository on GitHub, and Podman 4.3 or later, Git, and the `oc` CLI on your workstation.
+
+If the cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, the pattern can conflict with them. link:/patterns/vllm-ray-inference-server/getting-started/#deploying-the-vllm-ray-pattern[Getting started] checks for them before you install.
+
+[id="components-vllm-ray"]
+== Technologies that the pattern uses
+
+Of the technologies in the following lists, only {rh-ocp} must already run. The pattern installs the others, or builds them into its images. With the `global.gpuOperators: reuse` setting, which you choose in link:/patterns/vllm-ray-inference-server/getting-started/#deploying-the-vllm-ray-pattern[Getting started], it uses the cluster's own {rh-nfd} and NVIDIA GPU Operator instead.
+
+[id="red-hat-technologies-vllm-ray"]
+=== Red Hat technologies
+
+* {rh-ocp}, which must already run
+* {rh-gitops}
+* The {eso-op} for Red{nbsp}Hat OpenShift
+* The {rh-nfd}
+* Optional: the Red{nbsp}Hat Custom Metrics Autoscaler, only with `global.scaleOut.mode: keda`. See link:/patterns/vllm-ray-inference-server/ideas-for-customization/#scale-out-vllm-ray[Scaling out the server under load].
+
+[id="other-technologies-vllm-ray"]
+=== Other technologies this pattern uses
+
+* The {validated-patterns-op}, a community Operator
+* The NVIDIA GPU Operator, from the certified Operators catalog
+* {hashicorp-vault}, from the {solution-name-upstream} Helm chart
+* vLLM, Ray Serve LLM, and PyTorch, which the server image build installs from PyPI
+* The NVIDIA CUDA image based on Red{nbsp}Hat Universal Base Image 9, as the base of the server image
+* JupyterLab, in the notebook image
+* GuideLLM, a benchmark for LLM servers, which sends the requests of the link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[optional image comparison]
+
+[id="applications-vllm-ray"]
+=== Applications that the pattern deploys
+
+* The inference server. Ray Serve LLM runs the vLLM engine and serves an OpenAI-compatible API on port 8000. The default model is `Qwen/Qwen2.5-0.5B-Instruct`.
+* The notebook. A JupyterLab notebook measures the running server, as described in link:/patterns/vllm-ray-inference-server/architecture/#notebook-measurements-vllm-ray[How the notebook measures the server].
+
+The link:https://github.com/eugo-inc/vllm-ray-inference-server#what-is-in-the-stock-stack[pattern README] lists the exact version of each component.
+
+[id="partner-results-summary-vllm-ray"]
+== Partner results: Eugo
+
+Eugo timed how long each server took to start and stream its first token, in Docker containers on one NVIDIA DGX Spark, not on {ocp}. As shipped, the median start of the upstream `vllm/vllm-openai` v0.33.0 image took 3.6 times as long as that of Eugo's next release build in one comparison, and 4.5 times as long in another. For the settings and the other runs, see link:/patterns/vllm-ray-inference-server/partner-results/#partner-results-vllm-ray[Partner results: Eugo].
+
+[id="support-vllm-ray"]
+== Support
+
+Eugo maintains the pattern and supports it on a best-effort basis through link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[GitHub issues] in the pattern repository. The maintainers do not guarantee a response time. Red{nbsp}Hat does not produce, support, or validate this pattern. For an issue with a product that the pattern deploys, contact the vendor of that product.
+
+[id="next-steps-vllm-ray"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/getting-started/[Getting started]
+* link:/patterns/vllm-ray-inference-server/architecture/[Architecture]
+* link:/patterns/vllm-ray-inference-server/cluster-sizing/[Cluster sizing]
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization]
+* link:/patterns/vllm-ray-inference-server/troubleshooting/[Troubleshooting]
+* link:/patterns/vllm-ray-inference-server/partner-results/[Partner results: Eugo]
