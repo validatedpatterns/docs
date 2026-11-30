@@ -10,7 +10,6 @@ rh_products:
 - Red Hat OpenShift GitOps
 - Red Hat OpenShift Pipelines
 - Red Hat OpenShift Data Foundation
-- Red Hat Advanced Cluster Management for Kubernetes
 industries:
 - General
 pattern_logo: openshift-aiops-platform.png
@@ -26,6 +25,7 @@ ci: openshift-aiops-platform
 :imagesdir: /images
 :_content-type: ASSEMBLY
 include::modules/comm-attributes.adoc[]
+include::modules/openshift-aiops-platform/metadata-openshift-aiops-platform.adoc[]
 
 include::modules/oaiops-about.adoc[leveloffset=+1]
 
@@ -38,6 +38,6 @@ include::modules/oaiops-architecture.adoc[leveloffset=+1]
 
 * link:getting-started[Deploy the OpenShift AIOps Self-Healing Platform]
 * Review the link:cluster-sizing[cluster sizing requirements]
-* Explore link:ideas-for-customization[customization options] to adapt the pattern to your use case
-* Read the link:{github-url}/blob/main/docs/adrs/002-hybrid-self-healing-approach.md[hybrid self-healing architecture decision record]
-* Join the discussion at link:{feedback-url}[GitHub Discussions]
+* Explore link:ideas-for-customization[customization options]
+* Read link:{repo_url}/blob/main/docs/adrs/002-hybrid-self-healing-approach.md[the hybrid self-healing architecture decision record]
+* Report a problem at link:{issues_url}[GitHub issues]
