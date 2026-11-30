@@ -1,0 +1,156 @@
+:_content-type: PROCEDURE
+:imagesdir: ../../images
+
+[id="troubleshooting-openshift-aiops-platform"]
+= Troubleshooting the OpenShift AIOps Self-Healing Platform
+
+Use these checks when an install does not become healthy.
+Run the commands from the root of your fork.
+
+[id="oaiops-application-out-of-sync"]
+== Application stays out of sync
+
+Confirm the application repository is your fork:
+
+[source,terminal]
+----
+$ oc get application self-healing-platform -n self-healing-platform-hub -o jsonpath='{.spec.source.repoURL}{"\n"}'
+----
+
+The URL must be your fork.
+If it still points at `KubeHeal/openshift-aiops-platform`, update `git.repoURL` in `values-global.yaml` and `clusterGroup.applications.self-healing-platform.repoURL` in `values-hub.yaml`, commit those two files, and push.
+
+Refresh the application after the push:
+
+[source,terminal]
+----
+$ oc annotate application.argoproj.io self-healing-platform \
+  -n self-healing-platform-hub \
+  argocd.argoproj.io/refresh=hard \
+  --overwrite
+----
+
+[id="oaiops-pods-not-ready"]
+== Pods are not ready
+
+List the pods and read the log of any pod that is not `Running` or `Completed`:
+
+[source,terminal]
+----
+$ oc get pods -n self-healing-platform
+$ oc logs -n self-healing-platform <pod-name> --tail=100
+----
+
+A pod stuck in `Init:Error` often means a ServiceAccount or role is missing.
+Run `./pattern.sh make install` again from a clean values commit, then refresh the application with the command in the previous section.
+
+[id="oaiops-operator-install"]
+== Operator install does not finish
+
+Read the Validated Patterns Operator log:
+
+[source,terminal]
+----
+$ oc logs -n openshift-operators deployment/validated-patterns-operator --tail=100
+----
+
+If the install waits for HashiCorp Vault, this pattern does not use Vault.
+Set the secret store backend to `none` under `global` in `values-global.yaml`:
+
+[source,yaml]
+----
+global:
+  secretStore:
+    backend: none
+----
+
+Commit and push that file, then refresh the application.
+
+[id="oaiops-inferenceservice"]
+== InferenceService is not ready
+
+[source,terminal]
+----
+$ oc get inferenceservices -n self-healing-platform
+$ oc logs -n knative-serving deployment/controller --tail=100
+----
+
+Model files are read from S3-compatible storage.
+On ROSA that storage is the Amazon S3 bucket in `values-hub.yaml`.
+On a cluster that uses OpenShift Data Foundation, confirm the storage pods are ready before you expect the InferenceService to load a model.
+
+[id="oaiops-storage"]
+== Storage
+
+List storage classes and persistent volume claims:
+
+[source,terminal]
+----
+$ oc get storageclass
+$ oc get pvc -n self-healing-platform
+----
+
+For a single-node cluster, `storage.modelStorage.storageClass` in `values-hub.yaml` must be a ReadWriteOnce class such as `gp3-csi`.
+CephFS is not available on a single node.
+
+If `make configure-cluster` fails while installing OpenShift Data Foundation:
+
+[source,terminal]
+----
+$ oc get csv -n openshift-storage
+$ oc get noobaa -n openshift-storage
+----
+
+A highly available Ceph cluster needs at least three worker nodes.
+When the cluster already has S3-compatible storage, skip OpenShift Data Foundation:
+
+[source,terminal]
+----
+$ ./scripts/configure-cluster-infrastructure.sh --skip-odf
+----
+
+[id="oaiops-alert-rules"]
+== Alert rules
+
+This command lists the Prometheus rules that are configured.
+It does not list alerts that are firing:
+
+[source,terminal]
+----
+$ oc get prometheusrule -n openshift-monitoring
+----
+
+[id="oaiops-optional-validation"]
+== Optional validation pipeline
+
+After the application is healthy, you can run the deployment validation pipeline.
+This is not part of the install.
+
+[source,terminal]
+----
+$ tkn pipeline start deployment-validation-pipeline -n self-healing-platform --showlog
+----
+
+[id="oaiops-reinstall"]
+== Install again
+
+The Validated Patterns admission webhook allows only one Pattern resource.
+Annotate the existing resource so the webhook accepts deletion, delete it, and wait until it is gone:
+
+[source,terminal]
+----
+$ oc annotate pattern self-healing-platform -n openshift-operators \
+  patterns.gitops.hybrid-cloud-patterns.io/prune="true" --overwrite
+$ oc delete pattern self-healing-platform -n openshift-operators --wait=false
+$ oc get pattern -A
+----
+
+Deletion might take a few minutes.
+When the Pattern resource is gone, run `./pattern.sh make install` again.
+
+[WARNING]
+====
+Without the prune annotation, the webhook blocks deletion of the Pattern resource.
+====
+
+Further notes are in the link:https://github.com/KubeHeal/openshift-aiops-platform/blob/main/docs/guides/TROUBLESHOOTING-GUIDE.md[pattern troubleshooting guide] and link:https://github.com/KubeHeal/openshift-aiops-platform/issues[GitHub issues].
