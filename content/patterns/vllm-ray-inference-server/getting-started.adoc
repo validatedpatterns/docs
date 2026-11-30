@@ -17,23 +17,55 @@ You deploy the pattern from your own fork of the pattern repository. {rh-gitops}
 
 .Prerequisites
 
-* An {ocp} 4.18 or later cluster, and cluster administrator access. To create a cluster, go to the link:https://console.redhat.com/[{hybrid-console-first}] and select *Services -> Containers -> Create cluster*.
-* By default, a cluster that does not already run the {rh-nfd} or the NVIDIA GPU Operator. The pattern installs both Operators itself, with its own `OperatorGroup` objects and settings, and can conflict with existing installations of these Operators. On a cluster that already runs both Operators, set `global.gpuOperators: reuse` in the `values-global.yaml` file before you install. The pattern then uses the cluster's own Operators and does not change them. For what these Operators must provide, see link:https://github.com/eugo-inc/vllm-ray-inference-server#reuse-the-clusters-gpu-operators[Reuse the cluster's GPU operators] in the pattern README. The reuse setting has run on one test cluster so far. The pattern has not been tested on a cluster that runs {rhoai}.
-* A storage class that provisions persistent volumes dynamically. The model cache uses one persistent volume claim.
-* The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled. The cluster builds the server image and the notebook image itself. On bare metal and on vSphere, the registry starts in the `Removed` state. To check the registry state, run the following command:
+* An {ocp} 4.18 or later cluster, and cluster administrator access.
+* A GPU node that meets the link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements]. On {AWS}, the pattern can create it.
+* 50 GiB of free ephemeral storage for the server image build, on a node without the `nvidia.com/gpu` taint. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#workload-resources-vllm-ray[Resource requests of the pattern workloads].
+* A dynamic storage class, and the {ocp-registry} in the `Managed` state with the `Build` and `ImageRegistry` cluster capabilities. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#storage-registry-vllm-ray[Storage, image registry, and network access].
+* Network access from the cluster to the sites that it downloads from. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#storage-registry-vllm-ray[Storage, image registry, and network access].
+* A GitHub account for your fork, and Podman 4.3 or later, Git, and the `oc` CLI on your workstation. For the other tool dependencies, see link:https://validatedpatterns.io/learn/quickstart/[Patterns quick start].
+
+The procedure checks whether the cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, because the pattern can conflict with them.
+
+.Procedure
+
+. Log in to the cluster:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc login --token=__<token>__ --server=__<api_url>__
+----
++
+If you set the `KUBECONFIG` environment variable, it must point to a file in your home directory.
+
+. Check whether the cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, which the pattern installs by default:
+.. List the Operators that were installed from OperatorHub:
 +
 [source,terminal]
 ----
-$ oc get configs.imageregistry.operator.openshift.io cluster -o jsonpath='{.spec.managementState}'
+$ oc get subscriptions.operators.coreos.com -A | grep -E 'nfd|gpu-operator-certified'
 ----
-* A GPU node:
-** On AWS, the pattern creates one `g6.2xlarge` node with one NVIDIA L4 GPU by default. AWS bills this instance for as long as it runs.
-** On an AWS cluster that was installed into existing subnets, the job that creates the GPU node fails. Set `global.gpuMachineSet: none` and add a GPU node yourself.
-** On other platforms, add a node with an NVIDIA GPU that the NVIDIA GPU Operator supports.
-* The server runs on `amd64` nodes by default. If your GPU node is an `arm64` node, read the prerequisites in the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md#prerequisites[AGENTS.md file] in the pattern repository before you install.
-* On your workstation, Podman 4.3 or later, Git, and the `oc` CLI, logged in to the cluster. If you set the `KUBECONFIG` environment variable, it must point to a file in your home directory. For the other installation tool dependencies, see link:https://validatedpatterns.io/learn/quickstart/[Patterns quick start].
++
+No output means that no subscription for either Operator exists.
+.. List the objects that each Operator uses. These commands also find the objects of Operators that were installed in another way:
++
+[source,terminal]
+----
+$ oc get nodefeaturediscoveries.nfd.openshift.io -A
+$ oc get clusterpolicies.nvidia.com
+----
++
+`No resources found`, or an error that the server does not have the resource type, means that the cluster has no such object.
 
-.Procedure
+. Choose the `global.gpuOperators` setting before you install, because switching a running installation between `install` and `reuse` is not supported. In the results of the previous step, an Operator counts as found when any of the commands lists its subscription or its object.
+** If neither Operator is found, keep the default setting, `install`.
+** Use `reuse`, so that the pattern uses the cluster's own Operators and does not change them, only if all of the following are true:
+*** Both Operators are found.
+*** The `nodefeaturediscoveries` command lists an object.
+*** The `clusterpolicies` command lists an object with `ready` in its `STATUS` column.
+** In any other case, such as only one Operator found, or both found without these objects, do not install the pattern yet. The pattern supports neither setting on such a cluster. Either finish the installation of both Operators and their objects, as the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/steps-overview.html[NVIDIA GPU Operator on OpenShift] guide describes, and run the check again, or open an issue in the link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[pattern repository] with the output of these commands.
+
++
+The `reuse` setting has run on one test cluster so far, and the pattern has not been tested on a cluster that runs {rhoai}. For what these Operators must provide, see link:https://github.com/eugo-inc/vllm-ray-inference-server#reuse-the-clusters-gpu-operators[Reuse the cluster's GPU operators] in the pattern README.
 
 . Fork the link:https://github.com/eugo-inc/vllm-ray-inference-server[vllm-ray-inference-server] repository on GitHub.
 
@@ -52,7 +84,8 @@ $ cd vllm-ray-inference-server
 ----
 
 . Edit the `values-global.yaml` file:
-** Set `global.gpuMachineSet` to `create` to let the pattern create one AWS `g6.2xlarge` GPU node, or to `none` to use a GPU node that you provide.
+** Set `global.gpuOperators` to `install` or `reuse`, as you chose after the Operator check.
+** Set `global.gpuMachineSet` to `none` to skip the billable `g6.2xlarge` node that the default, `create`, adds on {AWS}: for example, when you provide the GPU node, or when the AWS cluster was installed into existing subnets. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
 ** Optional: To serve a different model from Hugging Face, set `global.model.id`, `global.model.source`, and `global.model.revision`.
 
 . Commit and push the change:
@@ -74,13 +107,6 @@ $ cp values-secret.yaml.template \
 ----
 .. In the copied file, set the `value` of the `hftoken` field to your Hugging Face token, which starts with `hf_`. Do not commit this file.
 
-. Log in to the cluster:
-+
-[source,terminal,subs="+quotes"]
-----
-$ oc login --token=__<token>__ --server=__<api_url>__
-----
-
 . Install the pattern:
 +
 [source,terminal]
@@ -88,7 +114,9 @@ $ oc login --token=__<token>__ --server=__<api_url>__
 $ ./pattern.sh make install
 ----
 +
-The installer waits up to 60 minutes for every Argo CD application to report `Synced` and `Healthy`. A first installation can take longer, because the cluster builds a large server image, the GPU node joins the cluster, and the server downloads the model. If the wait times out, the pattern stays installed. Check the progress with the commands in the next step, and then run `./pattern.sh make argo-healthcheck`.
+On {AWS}, with the default `global.gpuMachineSet: create` setting, this command creates the billable `g6.2xlarge` GPU instance. AWS bills for the instance for as long as it runs.
++
+The installer waits up to 60 minutes for every Argo CD application to report `Synced` and `Healthy`. A first installation can take longer. If the wait times out, the pattern stays installed; see link:/patterns/vllm-ray-inference-server/troubleshooting/#troubleshooting-install-timeout-vllm-ray[The installation command fails after about an hour].
 
 . Watch the deployment:
 +
@@ -165,7 +193,7 @@ $ oc adm policy add-role-to-user edit __<user_name>__ -n vllm-notebook
 [id="uninstalling-the-vllm-ray-pattern"]
 == Uninstalling the pattern
 
-The {solution-name-upstream} framework marks uninstallation as experimental. Uninstalling the pattern leaves the {validated-patterns-op} and {rh-gitops} installed, and it does not delete the AWS GPU node. AWS bills the GPU instance until you delete its machine set.
+The {solution-name-upstream} framework marks uninstallation as experimental. Uninstalling the pattern leaves the {validated-patterns-op} and {rh-gitops} installed, and it does not delete the AWS GPU node. AWS bills for the GPU instance for as long as it runs, so delete it with its machine set, as the following steps describe.
 
 .Procedure
 
@@ -201,5 +229,8 @@ $ oc get pv
 [id="next-steps-vllm-ray-getting-started"]
 == Next steps
 
-* For the web console installation, private forks, updates, and troubleshooting, see the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md[AGENTS.md file] in the pattern repository.
-* For the pattern overview, see link:../[{vllm-ray-pattern}].
+* If the installation or the server does not work as expected, see link:/patterns/vllm-ray-inference-server/troubleshooting/[Troubleshooting].
+* For other models and the optional features, see link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization].
+* For how the pattern works, see link:/patterns/vllm-ray-inference-server/architecture/[Architecture].
+* For the web console installation, private forks, and updates, see the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md[AGENTS.md file] in the pattern repository.
+* For the pattern overview, see link:/patterns/vllm-ray-inference-server/[{vllm-ray-pattern}].
