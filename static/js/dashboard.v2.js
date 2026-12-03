@@ -126,7 +126,7 @@ function isTrustedPatternRepo(repoUrl) {
 
 // Only the old bucket uses filename parsing, new CI badge bucket / external raw badges — hydrate metadata from JSON, not filename.
 function usesJsonMetadata(base) {
-  if (base == null || base === '' || String(base).indexOf('storage.googleapis.com/vp-results') !== -1 ) {
+  if (base == null || base === '' || String(base).indexOf('storage.googleapis.com/vp-results') !== -1) {
     return false
   }
   return true
@@ -196,7 +196,7 @@ var CI_PATTERN_DOC_SLUG = {
   patternsoperator: '/learn/using-validated-pattern-operator',
   portworx: 'portworx-dr',
   ragllm: 'rag-llm-gitops',
-  ramendr: 'ramendr-starter-kit',
+  ramen: 'ramendr-starter-kit',
   retail: 'retail',
   telco: 'telco-hub',
   telcohub: 'telco-hub',
@@ -269,6 +269,9 @@ function ciPatternIdFromJson(json, key) {
   if (name === 'ansibleedgegitops' || name === 'ansible-edge' || name === 'aegitops') {
     return 'aegitops'
   }
+  if (name === 'oper') {
+    return 'patternsoperator'
+  }
   return name
 }
 
@@ -316,13 +319,13 @@ function stringForKey(key) {
     return 'IndustrialEdge'
   }
   if (key == 'mcgitops') {
-    return 'Core GitOps'
+    return 'Multicloud GitOps'
   }
   if (key == 'mcgitopshcp') {
-    return 'MultiCloudGitopsHypershift'
+    return 'Multicloud GitOps (on Hypershift cluster)'
   }
   if (key == 'mcgitopsstandalone') {
-    return 'MultiCloudGitopsStandalone'
+    return 'Multicloud GitOps (Standalone cluster)'
   }
   if (key == 'ragllm') {
     return 'RAG-LLM'
@@ -356,6 +359,9 @@ function stringForKey(key) {
   }
   if (key == 'nutanix') {
     return 'Nutanix'
+  }
+  if (key == 'ramen') {
+    return 'RamenDR Starter Kit'
   }
   if (key == 'rhoso-gitops') {
     return 'RHOSO GitOps'
@@ -886,7 +892,7 @@ function renderDashboardTableRow(badge) {
 function isProductionSite() {
   var host = window.location.hostname
   return host === 'validatedpatterns.io' ||
-    host === 'netlify.app' ||
+    host.endsWith('patternsdocs-pr.netlify.app') ||
     host === 'localhost' ||
     host === '127.0.0.1'
 }
