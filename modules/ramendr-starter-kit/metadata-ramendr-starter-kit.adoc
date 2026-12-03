@@ -2,7 +2,7 @@
 // Do not edit manually!
 :metadata_version: 1.0
 :name: ramendr-starter-kit
-:description: RamenDR Regional DR with Virtualization starter kit (odf, drpartner-s4, and minimal variants)
+:description: RamenDR Regional DR with Virtualization starter kit (odf, drpartner-s4, minimal, and techdemo variants)
 :pattern_version: 1.3
 :display_name: RamenDR Starter Kit
 :repo_url: https://github.com/validatedpatterns/ramendr-starter-kit
