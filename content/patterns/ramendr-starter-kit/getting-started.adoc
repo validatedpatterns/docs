@@ -61,8 +61,8 @@ $ git remote -v
 +
 [source,terminal]
 ----
-origin	git@github.com:kquinn1204/ramendr-starter-kit.git (fetch)
-origin	git@github.com:kquinn1204/ramendr-starter-kit.git (push)
+origin	git@github.com:USER/ramendr-starter-kit.git (fetch)
+origin	git@github.com:USER/ramendr-starter-kit.git (push)
 upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (fetch)
 upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (push)
 ----
@@ -367,13 +367,16 @@ image::/images/ramendr-starter-kit/ramendr-clusters-built.png[ramendr-starter-ki
 image::/images/ramendr-starter-kit/ramendr-starter-kit-hub-applications.png[ramendr-starter-kit-hub-applications,title="RamenDR Starter Kit Applications"]
 . For the `odf` variant (default), the Virtual Machines will be deployed and the Disaster Recovery Placement Control (DRPC) will show that resources are now protected. This screen can be reached via *All Clusters → Data Services → Disaster Recovery → Protected Applications* on the hub cluster. Normally it will be faster to synchronize Kubernetes objects than Application volumes. When these indicators both show Healthy it is safe to trigger a failover:
 +
-.ramendr-starter-kit-running-vms
-image::/images/ramendr-starter-kit/ramendr-starter-kit-running-vms.png[ramendr-starter-kit-running-vms,title="RamenDR Starter Kit Applications"]
+.ramendr-starter-kit-hub-resources-protected
+image::/images/ramendr-starter-kit/ramendr-starter-kit-hub-resources-protected.png[ramendr-starter-kit-hub-resources-protected,title="RamenDR Starter Kit protected applications"]
 . For the `odf` variant, you might want to see the VMs themselves running. They will be on the primary cluster in the *Virtualization → VirtualMachines* area. The pattern configures 4 RHEL9 VMs by default:
++
+.ramendr-starter-kit-running-vms
+image::/images/ramendr-starter-kit/ramendr-starter-kit-running-vms.png[ramendr-starter-kit-running-vms,title="RamenDR Starter Kit running VMs"]
+. For the `odf` variant, clicking the *Failover* option will bring up a modal dialog that indicates where the failover will move the workload, and when the last known good state of the workload is. Click the *Initiate* button to begin the failover:
 +
 .ramendr-starter-kit-trigger-failover
 image::/images/ramendr-starter-kit/ramendr-starter-kit-trigger-failover-1.png[ramendr-starter-kit-trigger-failover-1,title="RamenDR Starter Kit Trigger Failover, part 1"]
-. For the `odf` variant, clicking the *Failover* option will bring up a modal dialog that indicates where the failover will move the workload, and when the last known good state of the workload is. Click the *Initiate* button to begin the failover:
 +
 .ramendr-starter-kit-trigger-failover-part-2
 image::/images/ramendr-starter-kit/ramendr-starter-kit-trigger-failover-2.png[ramendr-starter-kit-trigger-failover-2,title="RamenDR Starter Kit Trigger Failover, part 2"]

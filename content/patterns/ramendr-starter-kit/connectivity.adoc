@@ -12,7 +12,16 @@ include::modules/comm-attributes.adoc[]
 [id="ramendr-connectivity"]
 = Hub-to-managed connectivity
 
-Four install variants (`main.variant` in `values-global.yaml`):
+Regional DR depends on reliable networking between the hub and the two managed clusters.
+The hub must resolve and reach each managed cluster API, and the install variant determines where S3 DR metadata lives, whether volume replication uses Submariner or partner array networking, and which ports you must allow.
+
+This page compares those paths by variant, then lists shared requirements and ports.
+For component schematics and TLS/CA handling, see link:/patterns/ramendr-starter-kit/architecture/[Architecture].
+
+[id="install-variants-connectivity"]
+== Install variants
+
+Set `main.variant` in `values-global.yaml` before install. The four variants differ mainly in S3 placement and replication:
 
 * **odf** (default) — full {ocp-data-short} Regional DR; MCG S3 on managed clusters; Submariner required for Ceph RBD replication
 * **techdemo** — same hub-to-managed connectivity as `odf`, plus Boutique, a Redis RHEL VM, a Windows desktop VM, and hub {ansible}

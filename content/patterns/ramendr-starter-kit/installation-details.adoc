@@ -17,9 +17,8 @@ link:#variant-installation-differences[Variant installation differences].
 
 . Apply Subscriptions and Applications to the hub cluster.
 . Install {rh-rhacm-first}, {ocp-data-short}, and the {ocp-data-short} Multicluster Orchestrator on the hub cluster for the `odf` and `techdemo` variants. The `techdemo` variant also installs {ansible}. Partner variants install {rh-rhacm-first}, Multicluster Orchestrator (Ramen), {VirtProductName}, and OADP without ODF StorageSystem or MirrorPeer.
-. Build managed clusters (`ocp-primary` and `ocp-secondary`) with Hive.
-.. The managed clusters have identical subscription and application configuration, so they are both in the `resilient` cluster group.
-. The `opp-policy` application is responsible for copying CA certificates to the following places:
+. Build managed clusters (`ocp-primary` and `ocp-secondary`) with Hive. The managed clusters have identical subscription and application configuration, so they are both in the `resilient` cluster group.
+. The `opp-policy` application is responsible for the following actions related to CA certificates:
 .. Creating a `cluster-proxy-ca-bundle` ConfigMap in the `openshift-config` namespace.
 .. Assigning this ConfigMap to the proxy cluster resource.
 .. Adding the certificate material to the `ramen-dr-cluster-operator` config in `openshift-dr-system`.

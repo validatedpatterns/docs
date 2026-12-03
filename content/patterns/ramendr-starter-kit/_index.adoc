@@ -2,7 +2,7 @@
 title: RamenDR Starter Kit
 date: 2025-11-13
 tier: sandbox
-summary: This pattern demonstrates the use of Red Hat OpenShift Data Foundations for Virtualization Regional Disaster Recovery
+summary: This pattern demonstrates the use of Red Hat OpenShift Data Foundation for Virtualization Regional Disaster Recovery
 rh_products:
 - Red Hat OpenShift Container Platform
 - Red Hat OpenShift Virtualization
@@ -34,18 +34,17 @@ include::modules/comm-attributes.adoc[]
 
 == RamenDR Regional Disaster Recovery with Virtualization Starter Kit
 
-This pattern sets up three clusters as recommended for OpenShift Data Foundations Regional Disaster Recovery as 
+This pattern sets up three clusters as recommended for OpenShift Data Foundation Regional Disaster Recovery as 
 documented link:https://docs.redhat.com/en/documentation/red_hat_openshift_data_foundation/4.18/html-single/configuring_openshift_data_foundation_disaster_recovery_for_openshift_workloads/index[here].
 
-Of additional interest is that the workload that it sets up protection for and can failover involves running virtual
-machines.
+This pattern is particularly useful for the protection and safe fail-over process that it can provide for virtual machine workloads.
 
 The setup process is relatively intricate; the goal of this pattern is to handle all the intricate parts and present
 a functional DR-capable starting point for Virtual Machine workloads. In particular this pattern takes care to sequence
 installations and validate pre-requisites for all of the core components of the Disaster Recovery system.
 
 You might fork the repository to customize chart values (for example `aws.region` in
-link:https://github.com/validatedpatterns/ramendr-starter-kit/blob/main/charts/hub/rdr/values.yaml[`charts/hub/rdr/values.yaml`])
+link:https://github.com/validatedpatterns/ramendr-starter-kit/blob/main/overrides/values-cluster-names.yaml[`overrides/values-cluster-names.yaml`])
 or to select a non-default install variant. The link:/patterns/ramendr-starter-kit/getting-started/[Getting started] page describes variant
 selection, BYOC, required secrets, and verification steps.
 
@@ -83,14 +82,14 @@ This pattern uses OpenShift Virtualization (the productization of Kubevirt) to s
 
 * Red Hat OpenShift Container Platform (Kubernetes)
 * Red Hat Advanced Cluster Management (RHACM)
-* Red Hat OpenShift Data Foundations (ODF, including Multicluster Orchestrator)
-* Submariner (VPN)
+* Red Hat OpenShift Data Foundation (ODF, including Multicluster Orchestrator)
+* Submariner (Cluster Networking)
 * Red Hat OpenShift GitOps (ArgoCD)
 * OpenShift Virtualization (Kubevirt)
 * Red Hat Enterprise Linux 9 (on the VMs)
 * {rh-ansible} (`techdemo` variant)
 
-==== Other technologies this pattern Uses
+==== Other technologies this pattern uses
 
 * HashiCorp Vault (Community Edition)
 * External Secrets Operator (Community Edition)
