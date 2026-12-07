@@ -58,7 +58,7 @@ $ oc get clusterpolicies.nvidia.com
 
 . Choose the `global.gpuOperators` setting before you install, because switching a running installation between `install` and `reuse` is not supported. In the results of the previous step, an Operator counts as found when any of the commands lists its subscription or its object.
 ** If neither Operator is found, keep the default setting, `install`.
-** Use `reuse`, so that the pattern uses the cluster's own Operators and does not change them, only if all of the following are true:
+** If all of the following conditions are true, select the `reuse` option. This ensures that the pattern uses the Operators already on the cluster without changing them.
 *** Both Operators are found.
 *** The `nodefeaturediscoveries` command lists an object.
 *** The `clusterpolicies` command lists an object with `ready` in its `STATUS` column.
@@ -85,7 +85,7 @@ $ cd vllm-ray-inference-server
 
 . Edit the `values-global.yaml` file:
 ** Set `global.gpuOperators` to `install` or `reuse`, as you chose after the Operator check.
-** Set `global.gpuMachineSet` to `none` to skip the billable `g6.2xlarge` node that the default, `create`, adds on {AWS}: for example, when you provide the GPU node, or when the AWS cluster was installed into existing subnets. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
+** If you do not want to use the billable `g6.2xlarge` node that is created on {AWS} by default, set `global.gpuMachineSet` to `none`. Also set it to `none` when you provide the GPU node yourself, or when the AWS cluster was installed into existing subnets, where the job that creates the node fails. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
 ** Optional: To serve a different model from Hugging Face, set `global.model.id`, `global.model.source`, and `global.model.revision`.
 
 . Commit and push the change:
@@ -114,7 +114,7 @@ $ cp values-secret.yaml.template \
 $ ./pattern.sh make install
 ----
 +
-On {AWS}, with the default `global.gpuMachineSet: create` setting, this command creates the billable `g6.2xlarge` GPU instance. AWS bills for the instance for as long as it runs.
+On {AWS}, with the default `global.gpuMachineSet: create` setting, this command creates the billable `g6.2xlarge` GPU instance. AWS bills for the instance for as long as it runs. With `global.gpuMachineSet: none`, the command creates no GPU instance, and the server pod stays in the `Pending` state until a GPU node that you provide advertises the `nvidia.com/gpu` resource.
 +
 The installer waits up to 60 minutes for every Argo CD application to report `Synced` and `Healthy`. A first installation can take longer. If the wait times out, the pattern stays installed; see link:/patterns/vllm-ray-inference-server/troubleshooting/#troubleshooting-install-timeout-vllm-ray[The installation command fails after about an hour].
 

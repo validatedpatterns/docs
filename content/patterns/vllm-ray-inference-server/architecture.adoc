@@ -56,7 +56,14 @@ The pattern pins every Python package by hash and installs wheels only. It pins 
 [id="notebook-measurements-vllm-ray"]
 === How the notebook measures the server
 
-The notebook measures the server in your cluster: the time from pod start to `Ready`, the time to first token, the decode speed of one stream, which is how fast the server writes one answer, and the token throughput at 1, 8, and 32 concurrent requests. The notebook chooses its prompts from a fixed seed, and every request uses a fixed number of output tokens and a temperature of 0, so the model always picks its most likely next token. The time to `Ready` is in whole seconds and can trail the server by up to about 2 seconds.
+The notebook measures the following for the server in your cluster:
+
+* The time from pod start to `Ready`. This time is in whole seconds and can trail the server by up to about 2 seconds.
+* The time to first token.
+* The decode speed of one stream, which is how fast the server writes one answer.
+* The token throughput at 1, 8, and 32 concurrent requests.
+
+The notebook chooses its prompts from a fixed seed, and every request uses a fixed number of output tokens and a temperature of 0, so the model always picks its most likely next token.
 
 [id="next-steps-vllm-ray-architecture"]
 == Next steps

@@ -15,10 +15,10 @@ include::modules/comm-attributes.adoc[]
 
 The default installation serves one small model on one GPU, from one server pod. The following ideas change what the pattern serves and measures:
 
-* <<changing-the-model-vllm-ray,Serve the model that you plan to use>>.
-* <<comparing-images-vllm-ray,Compare two server images or two sets of engine settings>> before you change the server.
-* <<tuning-engine-settings-vllm-ray,Tune the engine settings>>.
-* <<scale-out-vllm-ray,Scale out the server under load>>.
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serve the model that you plan to use].
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[Compare two server images or two sets of engine settings] before you change the server.
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#tuning-engine-settings-vllm-ray[Tune the engine settings].
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#scale-out-vllm-ray[Scale out the server under load].
 
 Commit and push each change to your fork: {rh-gitops} deploys the content of your fork on GitHub, not the files on your workstation.
 
@@ -48,7 +48,9 @@ Before you move the server to a new vLLM release, or change its engine settings,
 
 [IMPORTANT]
 ====
-A run scales the inference server to zero pods for its whole length, so the server does not answer requests until the run ends. With the default settings, a run has 34 server starts. The one timed run with these settings, with upstream vLLM 0.33.0 and the pattern's own server as its two sides, took 3 hours 46 minutes on {ocp} with one NVIDIA L4 GPU. Runs with slower-starting sides take longer. Plan each run as a maintenance window, as link:https://github.com/eugo-inc/vllm-ray-inference-server#plan-it-as-a-maintenance-window[Plan it as a maintenance window] in the pattern README describes.
+A run scales the inference server to zero pods for its whole length, so the server does not answer requests until the run ends. Plan each run as a maintenance window, as described in the link:https://github.com/eugo-inc/vllm-ray-inference-server#plan-it-as-a-maintenance-window[pattern README].
+
+With the default settings, a run has 34 server starts. The one timed run with these settings, with upstream vLLM 0.33.0 and the pattern's own server as its two sides, took 3 hours 46 minutes on {ocp} with one NVIDIA L4 GPU. Runs with slower-starting sides take longer.
 ====
 
 A job in the cluster starts the two sides, the two images or settings that you compare, in rounds, on the same GPU with the same model and requests. In each round, it also starts an identical copy of each side, to measure the noise between starts. GuideLLM 0.8.1 sends the requests.
@@ -85,7 +87,9 @@ global:
         preset: vllm-openai
 ----
 +
-Each side is a server image, a preset that says how to start it, and optional arguments in an `args` field. The `vllm-openai` preset starts an upstream vLLM image, and the `ray-serve-llm` preset starts the pattern's own server image. For an upstream vLLM image, the arguments are `vllm serve` flags. For the pattern's own server, they are vLLM engine arguments, such as `--attention-backend FLASHINFER`, `--max-num-seqs=64`, or `--enforce-eager`. To compare two sets of engine settings, give both sides the same image and different arguments; only the names of the two sides must differ. A side with arguments of its own has not run on {ocp}, and neither has a comparison of two sets of engine settings on one image.
+Each side is a server image, a preset that says how to start it, and optional arguments in an `args` field. The `vllm-openai` preset starts an upstream vLLM image, and the `ray-serve-llm` preset starts the pattern's own server image. For an upstream vLLM image, the arguments are `vllm serve` flags. For the pattern's own server, they are vLLM engine arguments, such as `--attention-backend FLASHINFER`, `--max-num-seqs=64`, or `--enforce-eager`.
++
+To compare two sets of engine settings, give both sides the same image and different arguments; only the names of the two sides must differ. A side with arguments of its own has not run on {ocp}, and neither has a comparison of two sets of engine settings on one image.
 . Commit and push the change. {rh-gitops} creates the comparison job in the `vllm-notebook` namespace.
 . Follow the run:
 +
@@ -110,7 +114,7 @@ The vLLM engine settings of the server, such as the share of GPU memory that vLL
 . Change the setting under `server.engineKwargs` in the `charts/all/ray-serve-llm/values.yaml` file in your fork, and commit and push the change. {rh-gitops} updates the configuration of the server, and the server pod restarts with the new settings. The server does not answer requests until the new pod is ready. Changing the engine settings of a running installation has not been tested on a cluster.
 . Run the notebook again, and compare the results.
 
-One run of each setting often cannot show a small difference, because two starts of the same server can differ even when nothing changed. To compare two sets of settings against that noise, use the image comparison with the pattern's own server image on both sides and different arguments, as described in <<comparing-images-vllm-ray,Comparing two server images or two sets of engine settings>>.
+One run of each setting often cannot show a small difference, because two starts of the same server can differ even when nothing changed. To compare two sets of settings against that noise, use the image comparison with the pattern's own server image on both sides and different arguments, as described in link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[Comparing two server images or two sets of engine settings].
 
 [id="scale-out-vllm-ray"]
 === Scaling out the server under load

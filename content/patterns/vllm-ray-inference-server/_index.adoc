@@ -29,14 +29,16 @@ include::modules/comm-attributes.adoc[]
 [id="about-vllm-ray-inference-server-pattern"]
 = About the {vllm-ray-pattern}
 
-The {vllm-ray-pattern} answers one question: is your LLM server fast enough, and does a change make it faster or slower, measured on your own GPU in a way that you can trust? It helps you decide how many GPUs to buy, and whether a new release or setting is faster, from your own measurements instead of someone else's benchmark. The pattern deploys a private large language model (LLM) server on {rh-ocp}, and a notebook that measures it. The notebook reports two measures for one GPU, at 1, 8, and 32 concurrent requests, which are requests that the server serves at the same time:
+The {vllm-ray-pattern} answers one question: is your LLM server fast enough? Measure its performance on your own GPU in a way that you can trust. Benchmark on your own hardware, with the model that you plan to serve, so you can make decisions about new settings, new releases, and new hardware without relying on generic benchmarks from others.
+
+This pattern deploys a private Large Language Model (LLM) server on {rh-ocp}, and a notebook that measures model performance. Reported measurements are based on throughput and time to first token for one GPU when handling 1, 8, and 32 concurrent requests:
 
 * Throughput: the tokens per second that the server produces. A token is a word or a piece of a word.
 * Time to first token: how long a user waits for the start of an answer.
 
 Compared with the load that you expect, these give a starting estimate of how many GPUs you need. For this estimate, serve the model that you plan to use, as link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serving a different model] describes, because the default model is a small one.
 
-On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. Eugo maintains the pattern as community content in the {sandbox-tier-first}.
+On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one server instance with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. Eugo maintains the pattern as community content in the {sandbox-tier-first}.
 
 [WARNING]
 ====
@@ -111,7 +113,7 @@ Check the following before you install. For details, see link:/patterns/vllm-ray
 ** On {AWS}, the pattern creates the GPU node. Your AWS account needs enough GPU instance quota.
 ** On other platforms, and on AWS clusters that were installed into existing subnets, add the GPU node yourself before you install.
 ** The server runs on `amd64` nodes by default. For an `arm64` GPU node, see link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
-* 50 GiB of free ephemeral storage for the server image build, on a node without the `nvidia.com/gpu` taint. Ephemeral storage is the local disk space of a node for temporary files and container images. A taint keeps pods that do not tolerate it, such as the build, off the node.
+* 50 GiB of free ephemeral storage for the server image build, on a node without the `nvidia.com/gpu` taint. Ephemeral storage is the local disk space of a node for temporary files and container images. A taint keeps pods that do not tolerate the taint off the node, and will prevent the build from being scheduled on that node.
 * A storage class that provisions persistent volumes dynamically.
 * The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled, because the cluster builds the server and notebook images itself and stores them in this registry.
 * Network access from the cluster to GitHub, PyPI, container registries, and Hugging Face, the source of the model.

@@ -38,7 +38,7 @@ The pattern requires {ocp} 4.18 or later. With a GPU, it has been tested only on
 | One NVIDIA L4 GPU with 24 GB of memory
 |===
 
-The `global.gpuOperators: reuse` setting has run on one test cluster so far, and the pattern has not been tested on a cluster that runs {rhoai}. For a model larger than the default model, see <<choosing-a-gpu-vllm-ray,Choosing a GPU for your model>>. For how each optional feature was tested, see link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization].
+The `global.gpuOperators: reuse` setting has run on one test cluster so far, and the pattern has not been tested on a cluster that runs {rhoai}. For a model larger than the default model, see link:/patterns/vllm-ray-inference-server/cluster-sizing/#choosing-a-gpu-vllm-ray[Choosing a GPU for your model]. For how each optional feature was tested, see link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization].
 
 [id="gpu-node-requirements-vllm-ray"]
 === GPU node requirements
