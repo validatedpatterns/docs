@@ -1,0 +1,131 @@
+---
+title: Developing with notebooks
+weight: 20
+aliases: /openshift-aiops-platform/developing/
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+
+[id="oaiops-developing"]
+= Developing with notebooks
+
+Access the Jupyter workbench through the OpenShift AI dashboard using OAuth authentication.
+The workbench is the place to run the pattern notebooks, train models, and try a change before you commit it.
+
+[id="oaiops-open-workbench"]
+== Open the workbench
+
+.Procedure
+
+. Read the dashboard route:
++
+[source,terminal]
+----
+$ oc get route data-science-gateway -n openshift-ingress -o jsonpath='{.spec.host}{"\n"}'
+----
++
+.Example output
++
+[source,terminal]
+----
+data-science-gateway.apps.cluster.example.com
+----
+
+. Open `https://data-science-gateway.apps.cluster.example.com` and sign in with your OpenShift user.
+
+. Open *Data Science Projects*, then *self-healing-platform*.
+
+. In *Workbenches*, select *Open* next to `self-healing-workbench`.
+
+The workbench mounts notebook data at `/opt/app-root/src/data` and model files at `/mnt/models`.
+
+[id="oaiops-notebook-catalog"]
+== Notebook catalog
+
+The repository includes notebooks under `notebooks/`.
+They are the templates for data collection, training, and remediation.
+
+[cols="1,1,3",options="header"]
+|===
+|Directory |Count |What you use it for
+
+|`00-setup/`
+|3
+|Cluster checks, KServe onboarding, and the Python environment
+
+|`01-data-collection/`
+|5
+|Prometheus metrics, events, logs, and features
+
+|`02-anomaly-detection/`
+|5
+|Isolation Forest, time-series models, and the predictive analytics notebook
+
+|`03-self-healing-logic/`
+|3
+|Remediation workflows that call the coordination engine
+
+|`04-model-serving/`
+|3
+|KServe deployment and model versions
+
+|`05-end-to-end-scenarios/`
+|4
+|Pod crash loops, resource exhaustion, and network anomalies
+
+|`06-mcp-lightspeed-integration/`
+|4
+|Model Context Protocol (MCP) server and OpenShift Lightspeed
+
+|`07-monitoring-operations/`
+|3
+|Prometheus metrics and model performance
+
+|`08-advanced-scenarios/`
+|3
+|Security response, capacity, and cost examples
+|===
+
+A hands-on walkthrough of the same workflow is the link:https://kubeheal.github.io/self-healing-workshop/[Self-Healing Workshop].
+
+[id="oaiops-train-models"]
+== Train a model
+
+Train from the workbench notebooks, not from a separate pipeline you have to build first.
+
+. Open `notebooks/01-data-collection/` and collect metrics from in-cluster Prometheus.
+. Open `notebooks/02-anomaly-detection/01-isolation-forest-implementation.ipynb` for anomaly detection.
+. Open `notebooks/02-anomaly-detection/05-predictive-analytics-kserve.ipynb` for the predictive model.
+. Save the model file under `/mnt/models/` so the KServe InferenceService can load it from object storage.
+
+GPU time is optional.
+The anomaly detector trains on CPU.
+The predictive analytics notebook can use a GPU when the cluster has one.
+
+[id="oaiops-submit-anomaly"]
+== Submit an anomaly from a notebook
+
+Notebooks in `notebooks/03-self-healing-logic/` call the coordination engine.
+A minimal client looks like this:
+
+[source,python]
+----
+import requests
+from datetime import datetime
+
+response = requests.post(
+    "http://coordination-engine:8080/api/v1/anomalies",
+    json={
+        "timestamp": datetime.utcnow().isoformat(),
+        "type": "custom_performance_degradation",
+        "severity": "warning",
+        "confidence": 0.85,
+    },
+    timeout=30,
+)
+print(response.json())
+----
+
+Run the notebook in the workbench so the service name `coordination-engine` resolves.

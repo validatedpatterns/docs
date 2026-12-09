@@ -1,0 +1,144 @@
+---
+title: Cluster sizing
+weight: 50
+aliases: /openshift-aiops-platform/openshift-aiops-platform-cluster-sizing/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+
+include::modules/comm-attributes.adoc[]
+include::modules/openshift-aiops-platform/metadata-openshift-aiops-platform.adoc[]
+
+include::modules/cluster-sizing-template.adoc[]
+
+[id="additional-sizing-considerations-openshift-aiops"]
+== Additional sizing considerations
+
+The tested minimum is the table above.
+On Amazon Web Services that minimum is {requirements_hub_compute_platform_aws_replicas} worker replica of type {requirements_hub_compute_platform_aws_type}, and {requirements_hub_controlPlane_platform_aws_replicas} control plane replica of type {requirements_hub_controlPlane_platform_aws_type}.
+Managed clusters are out of scope.
+`spoke_support` is `false` in `pattern-metadata.yaml`, so this page has no spoke size.
+
+[id="oaiops-optional-scale-up"]
+=== Optional larger layouts
+
+These layouts are larger than the tested minimum.
+Use one of them when the workload needs it.
+
+*ROSA Classic highly available*::
+ROSA manages the control plane.
+You configure only worker nodes by using machine pools.
+Three `m5.2xlarge` workers are a common production starting point.
+Add a `g5.2xlarge` machine pool when you want a GPU for training.
+
+*Installer-provisioned infrastructure or bare metal*::
+A larger self-managed layout is three control plane nodes and six compute nodes.
+That layout is guidance, not the tested minimum in the table.
+
+*Single-node OpenShift*::
+One node can run the pattern for a lab or an edge site.
+Start with 8 vCPUs, 32 GB of memory, and 120 GB of disk.
+16 vCPUs and 64 GB of memory leave more room for notebooks and model serving.
+
+[NOTE]
+====
+A single-node deployment has no node failover.
+It fits a lab, an edge site, or a case where you manage a single cluster.
+The install detects the topology when `cluster.topology` is `sno`.
+====
+
+Confirm the topology before you install:
+
+[source,terminal]
+----
+$ make show-cluster-info
+----
+
+[id="oaiops-configure-storage"]
+== Storage for clusters without S3
+
+The install procedure does not install OpenShift Data Foundation.
+ROSA clusters use Amazon S3, so they skip this section.
+
+`scripts/configure-cluster-infrastructure.sh` does all of the following:
+
+* Detects ROSA, highly available, or single-node topology.
+* On installer-provisioned infrastructure, scales worker MachineSets when the cluster has fewer than three workers.
+On ROSA, it leaves MachinePools alone.
+* Installs OpenShift Data Foundation unless you pass `--skip-odf`.
+Highly available clusters get Ceph and NooBaa.
+Single-node clusters get NooBaa only.
+* Waits until the storage objects are ready.
+
+Pass `--skip-odf` when S3-compatible storage already exists, including ROSA with Amazon S3:
+
+[source,terminal]
+----
+$ ./scripts/configure-cluster-infrastructure.sh --skip-odf
+----
+
+Omit `--skip-odf` when the script should install OpenShift Data Foundation:
+
+[source,terminal]
+----
+$ make configure-cluster
+----
+
+`make configure-cluster` is the same script with no extra flags.
+
+[id="oaiops-storage-guidance"]
+== Storage guidance
+
+These sizes are examples from the default values, not a second minimum.
+
+[cols="2,2,3",options="header"]
+|===
+|Use |Size |Storage class
+
+|Model files shared by notebooks and KServe
+|10Gi
+|`ocs-storagecluster-cephfs` on a highly available cluster with OpenShift Data Foundation, or `gp3-csi` on ROSA and single-node
+
+|Workbench notebook data
+|20Gi
+|`gp3-csi` or the cluster default ReadWriteOnce class
+
+|Model artifacts in object storage
+|Bucket you create
+|Amazon S3 on ROSA, or NooBaa on installer-provisioned infrastructure, bare metal, and single-node
+|===
+
+An example highly available cluster with seven nodes had about 57 cores and 185 GB of memory.
+That example is not the tested minimum.
+
+Component requests you can plan for:
+
+[cols="2,1,1",options="header"]
+|===
+|Component |CPU request |Memory request
+
+|Anomaly detector
+|500m
+|1Gi
+
+|Predictive analytics
+|2
+|4Gi
+
+|Coordination engine
+|200m
+|256Mi
+
+|Workbench
+|2
+|4Gi
+|===
+
+A GPU is optional.
+Add one when training time matters.
+Inference for the shipped models runs on CPU.
+
+Prometheus traffic for this pattern stays on the same cluster.
+There is no spoke bandwidth requirement.

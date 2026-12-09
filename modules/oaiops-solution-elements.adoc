@@ -1,0 +1,55 @@
+:_content-type: CONCEPT
+:imagesdir: ../../images
+
+[id="solution-elements-openshift-aiops"]
+= Solution elements
+
+These are the components the pattern deploys on one cluster.
+Managed clusters are out of scope for this release.
+
+== Coordination engine
+
+The coordination engine is a Go deployment in the `self-healing-platform` namespace.
+
+* `GET /health` is the readiness probe.
+* `GET /api/v1/health` checks the Kubernetes API and the KServe services.
+* `POST /api/v1/anomalies` accepts an incident from a notebook.
+* Prometheus metrics are served on port 9090.
+
+For a workload that OpenShift GitOps manages, the engine syncs the application.
+For a workload created directly in the cluster, the engine deletes the pod and lets the owning controller recreate it.
+
+== KServe models
+
+Two InferenceServices share the namespace:
+
+* `anomaly-detector` scores current metrics.
+* `predictive-analytics` forecasts resource use.
+
+Notebooks in `notebooks/02-anomaly-detection/` train the models.
+Tekton runs those notebooks.
+The model files are stored as objects and mounted for the predictor pods.
+
+== Workbench
+
+Red Hat OpenShift AI hosts `self-healing-workbench`.
+Use it to run the notebooks, inspect `/mnt/models`, and call the coordination engine.
+See link:/patterns/openshift-aiops-platform/developing[Developing with notebooks].
+
+== MCP server
+
+A Model Context Protocol (MCP) server in the same namespace answers health, pod, metric, and log questions for OpenShift Lightspeed.
+See link:/patterns/openshift-aiops-platform/integrations[Integrations].
+
+== Object storage and secrets
+
+Model objects use Amazon S3 on Red Hat OpenShift Service on AWS.
+Other clusters can use NooBaa.
+The External Secrets Operator copies credentials into the namespace.
+Do not commit those credentials.
+The install page explains where to keep the secrets file.
+
+== OpenShift GitOps
+
+Every pattern manifest is an Argo CD application rendered from the Helm chart in your fork.
+A change reaches the cluster only after you push it.
