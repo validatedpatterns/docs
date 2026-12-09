@@ -1,0 +1,236 @@
+---
+title: Getting started
+weight: 10
+aliases: /vllm-ray-inference-server/getting-started/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="deploying-the-vllm-ray-pattern"]
+== Deploying the {vllm-ray-pattern}
+
+You deploy the pattern from your own fork of the pattern repository. {rh-gitops} deploys the content of your fork on GitHub, not the files on your workstation, so commit and push every change before you install the pattern.
+
+.Prerequisites
+
+* An {ocp} 4.18 or later cluster, and cluster administrator access.
+* A GPU node that meets the link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements]. On {AWS}, the pattern can create it.
+* 50 GiB of free ephemeral storage for the server image build, on a node without the `nvidia.com/gpu` taint. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#workload-resources-vllm-ray[Resource requests of the pattern workloads].
+* A dynamic storage class, and the {ocp-registry} in the `Managed` state with the `Build` and `ImageRegistry` cluster capabilities. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#storage-registry-vllm-ray[Storage, image registry, and network access].
+* Network access from the cluster to the sites that it downloads from. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#storage-registry-vllm-ray[Storage, image registry, and network access].
+* A GitHub account for your fork, and Podman 4.3 or later, Git, and the `oc` CLI on your workstation. For the other tool dependencies, see link:https://validatedpatterns.io/learn/quickstart/[Patterns quick start].
+
+The procedure checks whether the cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, because the pattern can conflict with them.
+
+.Procedure
+
+. Log in to the cluster:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc login --token=__<token>__ --server=__<api_url>__
+----
++
+If you set the `KUBECONFIG` environment variable, it must point to a file in your home directory.
+
+. Check whether the cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, which the pattern installs by default:
+.. List the Operators that were installed from OperatorHub:
++
+[source,terminal]
+----
+$ oc get subscriptions.operators.coreos.com -A | grep -E 'nfd|gpu-operator-certified'
+----
++
+No output means that no subscription for either Operator exists.
+.. List the objects that each Operator uses. These commands also find the objects of Operators that were installed in another way:
++
+[source,terminal]
+----
+$ oc get nodefeaturediscoveries.nfd.openshift.io -A
+$ oc get clusterpolicies.nvidia.com
+----
++
+`No resources found`, or an error that the server does not have the resource type, means that the cluster has no such object.
+
+. Choose the `global.gpuOperators` setting before you install, because switching a running installation between `install` and `reuse` is not supported. In the results of the previous step, an Operator counts as found when any of the commands lists its subscription or its object.
+** If neither Operator is found, keep the default setting, `install`.
+** If all of the following conditions are true, select the `reuse` option. This ensures that the pattern uses the Operators already on the cluster without changing them.
+*** Both Operators are found.
+*** The `nodefeaturediscoveries` command lists an object.
+*** The `clusterpolicies` command lists an object with `ready` in its `STATUS` column.
+** In any other case, such as only one Operator found, or both found without these objects, do not install the pattern yet. The pattern supports neither setting on such a cluster. Either finish the installation of both Operators and their objects, as the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/steps-overview.html[NVIDIA GPU Operator on OpenShift] guide describes, and run the check again, or open an issue in the link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[pattern repository] with the output of these commands.
+
++
+The `reuse` setting has run on one test cluster so far, and the pattern has not been tested on a cluster that runs {rhoai}. For what these Operators must provide, see link:https://github.com/eugo-inc/vllm-ray-inference-server#reuse-the-clusters-gpu-operators[Reuse the cluster's GPU operators] in the pattern README.
+
+. Fork the link:https://github.com/eugo-inc/vllm-ray-inference-server[vllm-ray-inference-server] repository on GitHub.
+
+. Clone your fork:
++
+[source,terminal,subs="+quotes"]
+----
+$ git clone https://github.com/__<your_username>__/vllm-ray-inference-server.git
+----
+
+. Go to the root directory of the repository:
++
+[source,terminal]
+----
+$ cd vllm-ray-inference-server
+----
+
+. Edit the `values-global.yaml` file:
+** Set `global.gpuOperators` to `install` or `reuse`, as you chose after the Operator check.
+** If you do not want to use the billable `g6.2xlarge` node that is created on {AWS} by default, set `global.gpuMachineSet` to `none`. Also set it to `none` when you provide the GPU node yourself, or when the AWS cluster was installed into existing subnets, where the job that creates the node fails. See link:/patterns/vllm-ray-inference-server/cluster-sizing/#gpu-node-requirements-vllm-ray[GPU node requirements].
+** Optional: To serve a different model from Hugging Face, set `global.model.id`, `global.model.source`, and `global.model.revision`.
+
+. Commit and push the change:
++
+[source,terminal]
+----
+$ git commit -am "Configure the pattern"
+$ git push
+----
+
+. Optional: To serve a gated model, create the secrets file for the pattern and add your Hugging Face token:
+.. Copy the secrets template:
++
+[source,terminal]
+----
+$ mkdir -p ~/.config/validated-patterns
+$ cp values-secret.yaml.template \
+    ~/.config/validated-patterns/values-secret-vllm-ray-inference-server.yaml
+----
+.. In the copied file, set the `value` of the `hftoken` field to your Hugging Face token, which starts with `hf_`. Do not commit this file.
+
+. Install the pattern:
++
+[source,terminal]
+----
+$ ./pattern.sh make install
+----
++
+On {AWS}, with the default `global.gpuMachineSet: create` setting, this command creates the billable `g6.2xlarge` GPU instance. AWS bills for the instance for as long as it runs. With `global.gpuMachineSet: none`, the command creates no GPU instance, and the server pod stays in the `Pending` state until a GPU node that you provide advertises the `nvidia.com/gpu` resource.
++
+The installer waits up to 60 minutes for every Argo CD application to report `Synced` and `Healthy`. A first installation can take longer. If the wait times out, the pattern stays installed; see link:/patterns/vllm-ray-inference-server/troubleshooting/#troubleshooting-install-timeout-vllm-ray[The installation command fails after about an hour].
+
+. Watch the deployment:
++
+[source,terminal]
+----
+$ oc get applications.argoproj.io -A
+$ oc get builds -n vllm-inference
+$ oc get pods -n vllm-inference -w
+----
++
+The server pod stays in the `Pending` state until a node advertises the `nvidia.com/gpu` resource. The pod reports `Ready` after it loads the model.
+
+[id="verifying-the-vllm-ray-pattern"]
+== Verifying the inference server
+
+The server is reachable inside the cluster at `http://ray-serve-llm.vllm-inference.svc:8000`. To send a test request from your workstation, forward the server port.
+
+.Procedure
+
+. Forward the server port to your workstation:
++
+[source,terminal]
+----
+$ oc port-forward svc/ray-serve-llm 8000:8000 -n vllm-inference
+----
+
+. In another terminal, list the models that the server serves:
++
+[source,terminal]
+----
+$ curl -s http://localhost:8000/v1/models
+----
+
+. Send a chat request:
++
+[source,terminal]
+----
+$ curl -s http://localhost:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+        "model": "qwen2.5-0.5b-instruct",
+        "messages": [{"role": "user", "content": "Say hello in one sentence."}],
+        "max_tokens": 64
+      }'
+----
++
+The `model` field takes the value of `global.model.id`. Any OpenAI-compatible client works with the base URL `http://localhost:8000/v1`.
+
+[id="opening-the-notebook-vllm-ray"]
+== Opening the notebook
+
+The notebook pod runs JupyterLab behind the OpenShift OAuth proxy. Users who can edit the `vllm-notebook` namespace, and cluster administrators, can open it.
+
+.Procedure
+
+. Get the URL of the notebook route:
++
+[source,terminal]
+----
+$ oc get route -n vllm-notebook
+----
+
+. Open the URL in a browser and log in with your OpenShift account.
+
+. Open the `inference_timings.ipynb` notebook and run all cells. The notebook pod copies the notebook folder to a scratch directory each time that it starts, so download any change that you want to keep.
+
+. Optional: To give another user access to the notebook, grant the `edit` role in the `vllm-notebook` namespace:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc adm policy add-role-to-user edit __<user_name>__ -n vllm-notebook
+----
+
+[id="uninstalling-the-vllm-ray-pattern"]
+== Uninstalling the pattern
+
+The {solution-name-upstream} framework marks uninstallation as experimental. Uninstalling the pattern leaves the {validated-patterns-op} and {rh-gitops} installed, and it does not delete the AWS GPU node. AWS bills for the GPU instance for as long as it runs, so delete it with its machine set, as the following steps describe.
+
+.Procedure
+
+. Uninstall the pattern:
++
+[source,terminal]
+----
+$ ./pattern.sh make uninstall
+----
+
+. List the machine sets with their instance types:
++
+[source,terminal]
+----
+$ oc get machinesets -n openshift-machine-api \
+    -o custom-columns=NAME:.metadata.name,TYPE:.spec.template.spec.providerSpec.value.instanceType
+----
+
+. Delete the machine set of the `g6.2xlarge` instance type. Delete it only after the uninstallation finishes, or after the `global.gpuMachineSet: none` setting syncs. Otherwise, the job creates the machine set again.
++
+[source,terminal,subs="+quotes"]
+----
+$ oc delete machineset __<machine_set_name>__ -n openshift-machine-api
+----
+
+. Check for a leftover persistent volume from the `vllm-inference/ray-serve-llm-models` claim:
++
+[source,terminal]
+----
+$ oc get pv
+----
+
+[id="next-steps-vllm-ray-getting-started"]
+== Next steps
+
+* If the installation or the server does not work as expected, see link:/patterns/vllm-ray-inference-server/troubleshooting/[Troubleshooting].
+* For other models and the optional features, see link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization].
+* For how the pattern works, see link:/patterns/vllm-ray-inference-server/architecture/[Architecture].
+* For the web console installation, private forks, and updates, see the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md[AGENTS.md file] in the pattern repository.
+* For the pattern overview, see link:/patterns/vllm-ray-inference-server/[{vllm-ray-pattern}].

@@ -1,0 +1,73 @@
+---
+title: Architecture
+weight: 20
+aliases: /vllm-ray-inference-server/architecture/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="architecture-details-vllm-ray"]
+== How the {vllm-ray-pattern} works
+
+This page describes how the pattern deploys from your fork, how the inference server runs, what the pattern pins, and how the notebook measures the server. For the architecture diagram and a summary of each component, see link:/patterns/vllm-ray-inference-server/#architecture-vllm-ray[Architecture] on the pattern overview page.
+
+[id="terms-vllm-ray"]
+=== Terms used on this page
+
+Token:: A word or a piece of a word. Models read and write text as tokens, so server speed is counted in tokens.
+Time to first token:: How long a user waits for the first token of an answer.
+Throughput:: Tokens per second that the server produces across all requests that it serves at the same time.
+Pinned by hash:: A package is installed only if its file matches a recorded checksum, so every build gets the same file.
+Gated model:: A Hugging Face model that you can download only with your access token, after you accept its conditions.
+
+[id="deploying-from-your-fork-vllm-ray"]
+=== How the pattern deploys from your fork
+
+Your fork of the pattern repository describes the whole deployment: GPU enablement, the server, a model cache, a secret for gated models, and a timing notebook. You run the `./pattern.sh make install` command one time. The {validated-patterns-op} installs {rh-gitops} and points its Argo CD instance, the GitOps tool that applies the content of a Git repository to the cluster, at your fork. The `clustergroup` Helm chart of the {solution-name-upstream} framework then creates the namespaces, Operator subscriptions, and Argo CD applications that the `variants/prod/values-prod.yaml` file in your fork lists. After that, {rh-gitops} syncs each commit on your branch. It does not delete the objects that a commit removes, and it does not change the image of the running server or notebook. A job in the cluster starts new image builds: every 10 minutes, it starts a build when the server or notebook folder changed and no build of that image is running. For details, see link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md#updating-a-running-install[Updating a running install] in the pattern repository.
+
+[id="first-installation-vllm-ray"]
+=== What happens during the first installation
+
+The first installation runs in roughly the following order:
+
+. The Operators install, and {hashicorp-vault-short} starts.
+. On AWS, a job of the pattern, which runs every 10 minutes, creates the GPU node. The NVIDIA GPU Operator then installs the NVIDIA driver on the node.
+. The cluster builds the server image. This build pulls a multi-gigabyte CUDA development image and installs several gigabytes of Python packages, so the build node needs plenty of free ephemeral storage.
+. The server pod stays in the `Pending` state until a node advertises the `nvidia.com/gpu` resource.
+. On its first start, the server downloads the model into the `ray-serve-llm-models` persistent volume claim, where the model stays across restarts. vLLM and FlashInfer, a library of GPU kernels for inference that vLLM uses, also compile GPU kernels, the functions that run on the GPU. The pattern does not keep these compiled kernels by default, so every new server pod compiles them again.
+. The pod reports `Ready` only after the model loads.
+
+[id="inference-server-vllm-ray"]
+=== How the inference server runs
+
+The server runs Ray Serve LLM and the vLLM engine in one pod of a standard deployment, without KServe or KubeRay. Ray, vLLM, and PyTorch come from PyPI and run on the NVIDIA CUDA image that is based on Red{nbsp}Hat Universal Base Image 9. The pattern creates no KServe `InferenceService` or `ServingRuntime` resource. The server image turns off the usage statistics of Ray and vLLM.
+
+The server deployment uses the `Recreate` strategy, because a rolling update needs a second GPU and the same `ReadWriteOnce` persistent volume claim, and with one GPU it cannot finish. As a result, the server is down during each rollout.
+
+[id="pinned-versions-vllm-ray"]
+=== What the pattern pins
+
+The pattern pins every Python package by hash and installs wheels only. It pins the base images of the server and the notebook by digest, and the default model by its Hugging Face commit. Some parts are not pinned, among them the system packages that the server image installs with `dnf`, the Operator versions, and the patch versions of the Validated Patterns Helm charts. Two builds from the same commit therefore install the same Python packages, but their system packages can differ.
+
+[id="notebook-measurements-vllm-ray"]
+=== How the notebook measures the server
+
+The notebook measures the following for the server in your cluster:
+
+* The time from pod start to `Ready`. This time is in whole seconds and can trail the server by up to about 2 seconds.
+* The time to first token.
+* The decode speed of one stream, which is how fast the server writes one answer.
+* The token throughput at 1, 8, and 32 concurrent requests.
+
+The notebook chooses its prompts from a fixed seed, and every request uses a fixed number of output tokens and a temperature of 0, so the model always picks its most likely next token.
+
+[id="next-steps-vllm-ray-architecture"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/getting-started/[Getting started]
+* link:/patterns/vllm-ray-inference-server/cluster-sizing/[Cluster sizing]
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization]

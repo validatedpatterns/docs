@@ -1,0 +1,164 @@
+---
+title: Ideas for customization
+weight: 40
+aliases: /vllm-ray-inference-server/ideas-for-customization/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="ideas-for-customization-vllm-ray"]
+== Ideas for customizing the {vllm-ray-pattern}
+
+The default installation serves one small model on one GPU, from one server pod. The following ideas change what the pattern serves and measures:
+
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serve the model that you plan to use].
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[Compare two server images or two sets of engine settings] before you change the server.
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#tuning-engine-settings-vllm-ray[Tune the engine settings].
+* link:/patterns/vllm-ray-inference-server/ideas-for-customization/#scale-out-vllm-ray[Scale out the server under load].
+
+Commit and push each change to your fork: {rh-gitops} deploys the content of your fork on GitHub, not the files on your workstation.
+
+[id="changing-the-model-vllm-ray"]
+=== Serving a different model
+
+To benchmark the model that you plan to run, on your own GPU, serve it instead of the default model. The model must fit in the memory of the GPU, together with the engine settings in the `ray-serve-llm` Helm chart. For the GPU memory that the server gives vLLM, see link:/patterns/vllm-ray-inference-server/cluster-sizing/#choosing-a-gpu-vllm-ray[Choosing a GPU for your model].
+
+.Prerequisites
+
+* To serve a gated model, you loaded your Hugging Face token, as described in link:/patterns/vllm-ray-inference-server/getting-started/[Getting started].
+
+.Procedure
+
+. Set the following values in the `values-global.yaml` file in your fork:
+** `global.model.id`: the model name that clients use.
+** `global.model.source`: the Hugging Face repository ID of the model.
+** `global.model.revision`: the Hugging Face commit of the new model, or an empty value for its latest version. Do not keep the commit of the old model.
+. Commit and push the change.
+
+{rh-gitops} then updates the configuration of the server, and the server pod restarts and downloads the new model. Changing the model of a running installation has not been tested on a cluster.
+
+[id="comparing-images-vllm-ray"]
+=== Comparing two server images or two sets of engine settings
+
+Before you move the server to a new vLLM release, or change its engine settings, compare the two on your GPU. Two starts of the same server image can differ even when nothing changed, so one run of each often cannot show whether a small change is faster or slower. The image comparison is off by default.
+
+[IMPORTANT]
+====
+A run scales the inference server to zero pods for its whole length, so the server does not answer requests until the run ends. Plan each run as a maintenance window, as described in the link:https://github.com/eugo-inc/vllm-ray-inference-server#plan-it-as-a-maintenance-window[pattern README].
+
+With the default settings, a run has 34 server starts. The one timed run with these settings, with upstream vLLM 0.33.0 and the pattern's own server as its two sides, took 3 hours 46 minutes on {ocp} with one NVIDIA L4 GPU. Runs with slower-starting sides take longer.
+====
+
+A job in the cluster starts the two sides, the two images or settings that you compare, in rounds, on the same GPU with the same model and requests. In each round, it also starts an identical copy of each side, to measure the noise between starts. GuideLLM 0.8.1 sends the requests.
+
+A case is one figure that the job measures in every server start, such as the median time to first token at 32 concurrent requests. Each case ends with a verdict, such as FASTER, SLOWER, or TIE, or with NO VERDICT and a reason.
+
+A rule that is fixed before the first start decides each case: a difference counts only when it is larger than the gap between the copies and holds up in a statistical test over the rounds. The test is a sign test, which checks whether one side wins the rounds more consistently than chance explains.
+
+Only the verdicts of the primary cases count as findings. Only the primary cases get Holm's correction, which keeps the chance of a false finding low when several cases are tested at the same time. The `global.compare.analysis.primary` key in the `values-global.yaml` file sets the primary cases, and the pattern README lists the default ones.
+
+The sign test, Holm's correction, and the fewest rounds that a verdict needs come from link:https://github.com/eugo-inc/pairbench[pairbench] 0.1.0, an open source Python package from Eugo, which the pattern installs unmodified from PyPI with pinned hashes. For the full rule and the metrics that the job records, see link:https://github.com/eugo-inc/vllm-ray-inference-server#how-the-verdicts-are-decided[How the verdicts are decided] in the pattern README.
+
+.Prerequisites
+
+* The first installation has finished, and the notebook image has been built. The job takes its code and its statistics package from the notebook image.
+* You can take the inference server offline for the length of the run.
+
+.Procedure
+
+. In the `values-global.yaml` file in your fork, set `global.compare.enabled: true`, a run name, and the two sides to compare. Side A is the baseline, and side B is the candidate. The following example shows the default run name and sides in that file, which compare two upstream vLLM releases, pinned by digest. Change only these keys, and keep the other keys under `global.compare`, such as `rounds`, `load`, and `analysis`, as they are:
++
+[source,yaml]
+----
+global:
+  compare:
+    enabled: true
+    runName: vllm-two-releases
+    sides:
+      - name: vllm-0-32-0
+        image: docker.io/vllm/vllm-openai:v0.32.0@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34
+        preset: vllm-openai
+      - name: vllm-0-33-0
+        image: docker.io/vllm/vllm-openai:v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e
+        preset: vllm-openai
+----
++
+Each side is a server image, a preset that says how to start it, and optional arguments in an `args` field. The `vllm-openai` preset starts an upstream vLLM image, and the `ray-serve-llm` preset starts the pattern's own server image. For an upstream vLLM image, the arguments are `vllm serve` flags. For the pattern's own server, they are vLLM engine arguments, such as `--attention-backend FLASHINFER`, `--max-num-seqs=64`, or `--enforce-eager`.
++
+To compare two sets of engine settings, give both sides the same image and different arguments; only the names of the two sides must differ. A side with arguments of its own has not run on {ocp}, and neither has a comparison of two sets of engine settings on one image.
+. Commit and push the change. {rh-gitops} creates the comparison job in the `vllm-notebook` namespace.
+. Follow the run:
++
+[source,terminal]
+----
+$ oc get configmap -n vllm-notebook -l app.kubernetes.io/component=compare-run
+----
+. When the run ends, open the `compare_images.ipynb` notebook to see the results.
+
+For the other settings and the steps after a run, see link:https://github.com/eugo-inc/vllm-ray-inference-server#run-a-comparison[Run a comparison] in the pattern README.
+
+On {ocp}, the image comparison has had one full-length run with the default rounds and load, on a new cluster on AWS with one NVIDIA L4 GPU, where the pattern reused the cluster's GPU Operators. It compared upstream vLLM 0.33.0 with the pattern's own server (vLLM 0.29.0 on Ray Serve LLM), and gave verdicts on all 4 of its primary cases. Upstream vLLM 0.33.0 came out ahead in all 4. The two sides differ in both vLLM version and serving stack, so the run does not say which of the two made the difference. Shorter comparisons, also in the scale-out mode, finished every server start. For the settings and what has not been checked, see the link:https://github.com/eugo-inc/vllm-ray-inference-server#compare-two-images[Compare two images] section of the pattern README.
+
+[id="tuning-engine-settings-vllm-ray"]
+=== Tuning the engine settings
+
+The vLLM engine settings of the server, such as the share of GPU memory that vLLM uses (`gpu_memory_utilization`) and the longest context per request (`max_model_len`), are in `server.engineKwargs` in the `charts/all/ray-serve-llm/values.yaml` file. To see how a change of these settings affects the speed of the server on your GPU, measure before and after the change.
+
+.Procedure
+
+. Open the `inference_timings.ipynb` notebook, run all cells, and keep the results.
+. Change the setting under `server.engineKwargs` in the `charts/all/ray-serve-llm/values.yaml` file in your fork, and commit and push the change. {rh-gitops} updates the configuration of the server, and the server pod restarts with the new settings. The server does not answer requests until the new pod is ready. Changing the engine settings of a running installation has not been tested on a cluster.
+. Run the notebook again, and compare the results.
+
+One run of each setting often cannot show a small difference, because two starts of the same server can differ even when nothing changed. To compare two sets of settings against that noise, use the image comparison with the pattern's own server image on both sides and different arguments, as described in link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[Comparing two server images or two sets of engine settings].
+
+[id="scale-out-vllm-ray"]
+=== Scaling out the server under load
+
+When more requests arrive than one vLLM replica answers quickly, the server can grow under load. Scale-out is off by default, and the pattern offers it in two places: Ray Serve can add vLLM replicas inside the server pod, or the Red{nbsp}Hat Custom Metrics Autoscaler, the supported build of KEDA (Kubernetes Event-driven Autoscaling), can add whole server pods.
+
+To measure how a second replica helps under load, the image comparison also has a scale-out mode: at a fixed request rate, it starts a second replica of each side at a fixed time, and measures how soon that replica gives its first answer and what share of the requests meets the latency goals.
+
+[id="scale-out-in-pod-vllm-ray"]
+==== Adding vLLM replicas inside the server pod
+
+On a node with several GPUs, more vLLM replicas in the one server pod serve more requests at the same time.
+
+On a node with one GPU, two replicas can only share that GPU, with `server.gpuPerReplica: 0.5` and `server.engineKwargs.gpu_memory_utilization: 0.4`. They add no GPU compute: they take turns on the GPU, and each has less memory for its cache. Use that setup to watch the autoscaler work, not to serve more requests. The test runs on {ocp} used it.
+
+.Prerequisites
+
+* A node with enough GPUs for every replica. The chart refuses a `server.gpuCount` below `server.autoscaling.maxReplicas` times `server.gpuPerReplica`.
+
+.Procedure
+
+. In the `charts/all/ray-serve-llm/values.yaml` file in your fork, set `server.autoscaling.maxReplicas` above 1, set `server.autoscaling.targetOngoingRequests`, and give the replicas enough GPUs with `server.gpuCount` and `server.gpuPerReplica`. For an example, see link:https://github.com/eugo-inc/vllm-ray-inference-server#inside-the-pod-more-vllm-replicas[Inside the pod: more vLLM replicas] in the pattern README.
+. Commit and push the change.
+
+[id="scale-out-pods-vllm-ray"]
+==== Adding server pods
+
+With `global.scaleOut.mode: keda`, the Red{nbsp}Hat Custom Metrics Autoscaler adds whole server pods when the vLLM count of waiting requests per pod rises above a set limit, and removes them after a cooldown.
+
+.Prerequisites
+
+* Monitoring for user-defined projects is enabled on the cluster: `enableUserWorkload: true` in the `cluster-monitoring-config` config map in the `openshift-monitoring` namespace. The pattern does not change that cluster setting.
+* Each additional server pod needs a GPU: a second GPU node, or GPU time-slicing on the one node, which shares that GPU and adds no compute. With two time-sliced shares, set `server.engineKwargs.gpu_memory_utilization` to 0.4, or the second pod fails to start. Nothing checks this setting. Turn time-slicing off before an image comparison in its default mode: time-slicing applies to every namespace, so a GPU pod from another namespace can share the GPU during a timed start, and nothing flags the run. To turn time-slicing on, see link:https://github.com/eugo-inc/vllm-ray-inference-server#across-pods-ray-serve-pods-scaled-out-by-openshift[Across pods] in the pattern README.
+* Server pods on more than one node need `modelStorage.accessMode: ReadWriteMany` in the `ray-serve-llm` Helm chart and a storage class that offers it. A claim's access mode cannot change after the claim is created. To keep the compiled kernels for server pods on more than one node, use `compileCache.mode: shared`, not `node`. The `node` and `shared` modes have not run on {ocp}.
+
+.Procedure
+
+. Set `global.scaleOut.mode: keda` in the `values-global.yaml` file in your fork.
+. Commit and push the change.
+
+On {ocp}, both autoscalers have had only short test runs, on new clusters on AWS, each with one NVIDIA L4 GPU. Each autoscaler added a second vLLM replica or pod under load. A node with several GPUs, server pods on more than one node, and the two autoscalers together have not been tried. For the settings, the steps, and what has not been checked, see the link:https://github.com/eugo-inc/vllm-ray-inference-server#scale-out[Scale out] section of the pattern README.
+
+[id="next-steps-vllm-ray-customization"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/cluster-sizing/[Cluster sizing]
+* link:/patterns/vllm-ray-inference-server/troubleshooting/[Troubleshooting]

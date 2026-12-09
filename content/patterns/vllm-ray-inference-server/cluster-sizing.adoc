@@ -1,0 +1,140 @@
+---
+title: Cluster sizing
+weight: 30
+aliases: /vllm-ray-inference-server/cluster-sizing/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="cluster-sizing-vllm-ray"]
+== Cluster sizing for the {vllm-ray-pattern}
+
+The pattern runs on one {ocp} cluster. The cluster needs ordinary nodes for the Operators, {hashicorp-vault-short}, the image builds, and the notebook, and one GPU node for the inference server.
+
+[id="tested-cluster-vllm-ray"]
+=== Tested cluster
+
+The pattern requires {ocp} 4.18 or later. With a GPU, it has been tested only on {ocp} 4.22.18, on new clusters on {AWS}. Other clouds and bare metal have not been tested. The pattern has installed and served the default model on a compact cluster with the following nodes:
+
+.Tested cluster on AWS
+[cols="<,^,<,<,<",options="header"]
+|===
+| Node type | Number of nodes | Instance type | vCPUs and memory of each node | GPU
+
+| Control plane and worker
+| 3
+| `m5.2xlarge`
+| 8 vCPUs, 32 GiB
+| None
+
+| GPU worker, created by the pattern
+| 1
+| `g6.2xlarge`
+| 8 vCPUs, 32 GiB
+| One NVIDIA L4 GPU with 24 GB of memory
+|===
+
+The `global.gpuOperators: reuse` setting has run on one test cluster so far, and the pattern has not been tested on a cluster that runs {rhoai}. For a model larger than the default model, see link:/patterns/vllm-ray-inference-server/cluster-sizing/#choosing-a-gpu-vllm-ray[Choosing a GPU for your model]. For how each optional feature was tested, see link:/patterns/vllm-ray-inference-server/ideas-for-customization/[Ideas for customization].
+
+[id="gpu-node-requirements-vllm-ray"]
+=== GPU node requirements
+
+The inference server requests one whole GPU, as the `nvidia.com/gpu` resource, and tolerates the `nvidia.com/gpu` taint.
+
+* On AWS, the pattern creates one `g6.2xlarge` node with one NVIDIA L4 GPU by default. For billing and how to delete the instance, see the warning on the link:/patterns/vllm-ray-inference-server/[pattern overview]. The instance counts as 8 vCPUs against the Running On-Demand G and VT instances quota of your AWS account. That quota can be 0 on a new account, so you might need to request an increase first. See link:https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-instance-quotas.html[Amazon EC2 instance type quotas].
+* To skip that instance and use a GPU node that you provide instead, set `global.gpuMachineSet: none` in the `values-global.yaml` file in your fork, and push the change before you install. On an AWS cluster that was installed into existing subnets, the job that creates the GPU node fails, so set `global.gpuMachineSet: none` and add a GPU node yourself. For the steps, see the section about adding a GPU node in link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/machine_management/managing-compute-machines-with-the-machine-api#creating-machineset-aws[Creating a compute machine set on AWS] in the {ocp} documentation.
+* On other platforms, add a node with an NVIDIA GPU that the NVIDIA GPU Operator supports, as listed in link:https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/platform-support.html[Platform support] in the NVIDIA documentation. For Azure and Google Cloud, link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/machine_management/managing-compute-machines-with-the-machine-api[Managing compute machines with the Machine API] in the {ocp} documentation also describes how to add a GPU node.
+* The server image runs CUDA 13, which needs NVIDIA driver version 580 or later.
+* The vLLM 0.29.0 packages in the server image are built for NVIDIA GPUs of compute capability 7.5, 8.0, 8.6, 8.9, 9.0, 10.0, and 12.0 on `amd64`, and 8.0, 8.7, 8.9, 9.0, 10.0, 11.0, and 12.0 on `arm64`, as the link:https://github.com/vllm-project/vllm/blob/v0.29.0/.buildkite/release-pipeline.yaml[vLLM 0.29.0 release build list] sets. To find the compute capability of your GPU, see link:https://developer.nvidia.com/cuda-gpus[CUDA GPU Compute Capability] on the NVIDIA website. The NVIDIA L4 GPU has compute capability 8.9. On {ocp}, only the NVIDIA L4 GPU has been tested.
+* The server runs on `amd64` nodes by default. If your GPU node is an `arm64` node, set `arch: arm64` in the `charts/all/ray-serve-llm/values.yaml` file in your fork before you install. The server image build also needs an `arm64` node without the `nvidia.com/gpu` taint. An `arm64` GPU node has not been tested on {ocp}. For details, read the prerequisites in the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md#prerequisites[AGENTS.md file] in the pattern repository.
+
+[id="choosing-a-gpu-vllm-ray"]
+=== Choosing a GPU for your model
+
+The server gives vLLM 85% of the memory of the GPU (`gpu_memory_utilization: 0.85`) and a context of up to 8,192 link:/patterns/vllm-ray-inference-server/architecture/#terms-vllm-ray[tokens] per request, the prompt and the answer together (`max_model_len: 8192`), in the engine settings of the `ray-serve-llm` Helm chart. The weights of the model must fit in that share, together with the KV cache: the memory in which vLLM keeps calculations for the earlier tokens of each request that it serves, so that it does not repeat them for every new token. The smaller the KV cache, the fewer requests vLLM can serve at the same time.
+
+To check whether a model fits your GPU:
+
+. On the Hugging Face page of the model, add up the sizes of its weight files, such as the `.safetensors` files, on the *Files and versions* tab. The weights of the default model, `Qwen/Qwen2.5-0.5B-Instruct`, are one file of about 0.99 GB.
+. Compare that total with 85% of the memory of your GPU, and leave room for the KV cache. The NVIDIA L4 GPU, the GPU that the pattern has been tested with, has 24 GB of memory.
+. Serve the model, as link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serving a different model] describes, and check that the server pod reports `Ready`. The server log reports the size of the KV cache that vLLM got, in the line that contains `GPU KV cache size`.
+
+For a model that does not fit, choose a GPU with more memory, or lower the context length. For other ways to use less memory, see link:https://docs.vllm.ai/en/v0.29.0/configuration/conserving_memory.html[Conserving memory] in the vLLM documentation. To see how the model performs on your GPU, run the notebook after the change.
+
+[id="workload-resources-vllm-ray"]
+=== Resource requests of the pattern workloads
+
+The following table lists the resources that the main workloads of the pattern request, with the default settings:
+
+.Resource requests with the default settings
+[cols="<,<,<,<,<",options="header"]
+|===
+| Workload | CPU request | Memory request | Memory limit | Other
+
+| Inference server pod
+| 2
+| 12 GiB
+| 24 GiB
+| One GPU
+
+| Server image build
+| 1
+| 4 GiB
+| None
+| 50 GiB of ephemeral storage, on a node without the `nvidia.com/gpu` taint
+
+| Notebook pod: notebook container
+| 250m
+| 512 MiB
+| 2 GiB
+| None
+
+| Notebook pod: OAuth proxy container
+| 50m
+| 64 MiB
+| 256 MiB
+| None
+
+| Notebook image build
+| 500m
+| 1 GiB
+| None
+| 10 GiB of ephemeral storage
+
+| Image comparison runner, only with `global.compare.enabled: true`
+| 2
+| 2 GiB
+| 8 GiB
+| None
+
+| Each image comparison side, only with `global.compare.enabled: true`
+| 2
+| 12 GiB
+| 24 GiB
+| One GPU
+|===
+
+A comparison run scales the inference server to zero pods, so each side uses the GPU of the server.
+
+[id="storage-registry-vllm-ray"]
+=== Storage, image registry, and network access
+
+* The model cache uses one 50 GiB persistent volume claim with the `ReadWriteOnce` access mode, so the cluster needs a storage class that provisions persistent volumes dynamically. Server pods on more than one node, with the `global.scaleOut.mode: keda` setting, need the `ReadWriteMany` access mode. See link:/patterns/vllm-ray-inference-server/ideas-for-customization/#scale-out-vllm-ray[Scaling out the server under load].
+* The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled. The cluster builds the server image and the notebook image itself. On bare metal and on vSphere, the registry starts in the `Removed` state. To check the registry state and the enabled capabilities, run the following commands:
++
+[source,terminal]
+----
+$ oc get configs.imageregistry.operator.openshift.io cluster -o jsonpath='{.spec.managementState}'
+$ oc get clusterversion version -o jsonpath='{.status.capabilities.enabledCapabilities}'
+----
+* Network access from the cluster to GitHub, PyPI, `nvcr.io`, `registry.access.redhat.com`, the package repositories of the base images, and Hugging Face. The cluster clones your fork, builds the images, and downloads the model itself. The optional image comparison also pulls the images of its two sides, such as `docker.io/vllm/vllm-openai`, and the GuideLLM image from `ghcr.io`.
+
+[id="next-steps-vllm-ray-sizing"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/getting-started/[Getting started]
+* link:/patterns/vllm-ray-inference-server/troubleshooting/[Troubleshooting]

@@ -1,0 +1,192 @@
+---
+title: Troubleshooting
+weight: 50
+aliases: /vllm-ray-inference-server/troubleshooting/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:vllm-ray-pattern: vLLM Ray Inference Server pattern
+
+[id="troubleshooting-vllm-ray"]
+== Troubleshooting the {vllm-ray-pattern}
+
+Use this page to diagnose common issues when you install or run the pattern. For more entries, see the Troubleshooting section of the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md#troubleshooting[AGENTS.md file] in the pattern repository.
+
+[id="troubleshooting-gpu-operators-vllm-ray"]
+=== The GPU Operators fail to install, or a second copy appears
+
+By default, the pattern installs the {rh-nfd} and the NVIDIA GPU Operator itself. On a cluster that already runs them, it adds a second copy of both Operators, with a second `OperatorGroup` object in their namespace, and it can write its own `Subscription` and `NodeFeatureDiscovery` objects over the cluster's objects where the names match.
+
+.Diagnosis
+
+. Check the Operator versions in the namespaces of the pattern's copies:
++
+[source,terminal]
+----
+$ oc get csv -n openshift-nfd
+$ oc get csv -n nvidia-gpu-operator
+----
++
+A `ClusterServiceVersion` object in the `Failed` phase with the reason `TooManyOperatorGroups` means that its namespace has two `OperatorGroup` objects. To see them, run `oc get operatorgroups -n openshift-nfd` and `oc get operatorgroups -n nvidia-gpu-operator`. This failure follows from how Operator Lifecycle Manager handles more than one `OperatorGroup` object in a namespace; it has not been reproduced on a test cluster.
+
+. List the Operator subscriptions on the cluster:
++
+[source,terminal]
+----
+$ oc get subscriptions.operators.coreos.com -A | grep -E 'nfd|gpu-operator-certified'
+----
++
+One subscription for each Operator does not rule out the conflict, because the pattern can write its own `Subscription` object over the cluster's object.
+
+.Resolution
+
+* To prevent the conflict on a cluster that already runs both Operators, set `global.gpuOperators: reuse` in the `values-global.yaml` file in your fork before you install, and push the change. The pattern then uses the cluster's own Operators and does not change them. For what these Operators must provide, see link:https://github.com/eugo-inc/vllm-ray-inference-server#reuse-the-clusters-gpu-operators[Reuse the cluster's GPU operators] in the pattern README. The reuse setting has run on one test cluster so far. The pattern has not been tested on a cluster that runs {rhoai}.
+* If the pattern is already installed with the default `install` setting and the second copy is running, the pattern has no tested way to remove that copy:
+** Switching a running installation between `install` and `reuse` is not supported, and neither switch has been tried on a cluster.
+** A switch to `reuse` is expected to leave the second copy in place, because {rh-gitops} does not delete the objects that a commit removes.
+** A switch from `reuse` to `install` is expected to add a second copy of both Operators, because the `install` setting adds them.
+** Uninstalling the pattern is not a tested way to remove the copy either. The uninstall is experimental and has not been tested on such a cluster. Where the pattern's copy shares a namespace with the cluster's Operator, the uninstall can delete that namespace with the cluster's Operator in it.
+** To get help with an installation that already runs a second copy, open an issue in the link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[pattern repository] with the output of the commands in the diagnosis, and describe your cluster and the Operators that it runs.
+
+[id="troubleshooting-install-timeout-vllm-ray"]
+=== The installation command fails after about an hour
+
+The `./pattern.sh make install` command waits up to 60 minutes for every Argo CD application to report `Synced` and `Healthy`. A first installation can take longer, because the cluster builds a large server image, the GPU node joins the cluster, and the server downloads the model. When the wait times out, the pattern is already installed and its secrets are loaded.
+
+.Resolution
+
+. Check the image build and the server pod:
++
+[source,terminal]
+----
+$ oc get builds -n vllm-inference
+$ oc get pods -n vllm-inference
+----
++
+A server pod in the `Pending` state has no GPU yet. A server pod that is running but not ready is still loading the model.
+
+. If the build failed, read the build log, fix the cause, and start the build again:
++
+[source,terminal]
+----
+$ oc logs -f bc/ray-serve-llm -n vllm-inference
+$ oc start-build ray-serve-llm -n vllm-inference --follow
+----
+
+. When the build and the server pod finish, check the applications again:
++
+[source,terminal]
+----
+$ ./pattern.sh make argo-healthcheck
+----
+
+To skip the wait on a later installation, run `VP_SKIP_ARGO_HEALTHCHECK=true ./pattern.sh make install`, and then run `./pattern.sh make argo-healthcheck` later.
+
+[id="troubleshooting-pending-gpu-vllm-ray"]
+=== The server pod stays in the Pending state
+
+The server pod reports `Insufficient nvidia.com/gpu` when no node advertises the `nvidia.com/gpu` resource yet. The GPU node goes through the following chain: on AWS, the job creates the node; the node joins the cluster; the {rh-nfd} labels the node; and the NVIDIA GPU Operator installs the driver and the device plugin. The `ClusterPolicy` object of the NVIDIA GPU Operator must tolerate the `nvidia.com/gpu` taint.
+
+.Resolution
+
+. Check for GPU nodes, the NVIDIA GPU Operator pods, and the GPU resource of the node:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc get nodes -l nvidia.com/gpu.present=true
+$ oc get pods -n nvidia-gpu-operator
+$ oc describe node __<gpu_node>__ | grep nvidia.com/gpu
+----
+
+. With `global.gpuOperators: reuse`, the `ClusterPolicy` object is the cluster's own. Check that the `oc get clusterpolicies` command shows it as `ready`, check its `spec.daemonsets.tolerations` field, and check that it offers the `nvidia.com/gpu` resource, not a `.shared` resource name or a MIG resource name, such as `nvidia.com/mig-1g.10gb`, which NVIDIA Multi-Instance GPU (MIG) uses for one part of a split GPU. The NVIDIA GPU Operator of the cluster can run in a namespace other than `nvidia-gpu-operator`.
+
+. If no GPU node joined on an AWS cluster that was installed into existing subnets, the job that creates the GPU node failed. On such a cluster, set `global.gpuMachineSet: none` in the `values-global.yaml` file in your fork, push the change, and add a GPU node yourself.
+
+[id="troubleshooting-build-registry-vllm-ray"]
+=== The image build fails to push, or no build runs
+
+The cluster builds the server image and the notebook image itself, so the {ocp-registry} must be in the `Managed` state, and the `Build` cluster capability must be enabled. On bare metal and on vSphere, the registry starts in the `Removed` state, because there is no shared object storage.
+
+.Resolution
+
+* Give the registry storage, and set the registry to the `Managed` state.
+* Alternatively, set `image.override` in both the server and the notebook Helm charts to prebuilt images that you host. The `image.override` setting has not been tested on a cluster. Without the internal registry, also set `oauthProxy.image` in the notebook Helm chart to a Red{nbsp}Hat image, such as `registry.redhat.io/openshift4/ose-oauth-proxy-rhel9:v4.19`, because the default proxy image is pulled through the internal registry. On a running installation, changing `image.override` needs extra steps. For the steps, see the link:https://github.com/eugo-inc/vllm-ray-inference-server/blob/main/AGENTS.md#troubleshooting[AGENTS.md file] in the pattern repository.
+
+[id="troubleshooting-no-rebuild-vllm-ray"]
+=== The image does not change after a push, or the first build failed
+
+The rebuild job starts a new build only after a push changes the folder of the image, and it does not retry a failed build.
+
+.Resolution
+
+. Read the build log, and fix the cause:
++
+[source,terminal]
+----
+$ oc logs -f bc/ray-serve-llm -n vllm-inference
+----
+
+. Start the build by hand:
++
+[source,terminal]
+----
+$ oc start-build ray-serve-llm -n vllm-inference --follow
+----
++
+For the notebook image, run `oc start-build notebook -n vllm-notebook --follow`.
+
+[id="troubleshooting-vault-sealed-vllm-ray"]
+=== The secret store reports that Vault is sealed
+
+Right after the installation, the `vault-backend` cluster secret store can report `Vault is sealed` (code 503) or a 403 error, and the `huggingface-secret` external secret can report that the store is not ready. The {eso-op} checks the store as soon as the store exists, and {hashicorp-vault-short} starts sealed. A job of the {solution-name-upstream} framework unseals {hashicorp-vault-short}, and the `./pattern.sh make install` command waits for that job, and then loads the secrets. Until then, the `openshift-external-secrets` and `ray-serve-llm` applications can show `Degraded`.
+
+.Resolution
+
+On a command-line installation, no action is needed. If the store is still not valid after 10 minutes, or the secret is still missing after 15 minutes, check the store and the jobs:
+
+[source,terminal]
+----
+$ oc get clustersecretstore vault-backend
+$ oc get jobs -n imperative
+----
+
+After a web console installation, the store turns valid by itself, but the `huggingface-secret` external secret stays not ready until you load the secrets with the `./pattern.sh make load-secrets` command. The web console installation has not been tested.
+
+[id="troubleshooting-gated-model-vllm-ray"]
+=== A gated model fails to download with a 401 or 403 error
+
+The Hugging Face token is missing or not loaded. The server ignores a token that does not start with `hf_`.
+
+.Resolution
+
+. Put your Hugging Face token, which starts with `hf_`, in the secrets file.
+. Load the secrets:
++
+[source,terminal]
+----
+$ ./pattern.sh make load-secrets
+----
+. Wait for the secret to refresh, and then delete the server pod:
++
+[source,terminal]
+----
+$ oc delete pod -l app.kubernetes.io/name=ray-serve-llm -n vllm-inference
+----
+
+[id="troubleshooting-slow-start-vllm-ray"]
+=== Every new server pod takes a long time to start
+
+vLLM and FlashInfer, a library of GPU kernels for inference that vLLM uses, compile GPU kernels, the functions that run on the GPU, when the server starts. By default, the compiled kernels are written to a temporary volume that is deleted with the pod, so every new server pod compiles them again.
+
+.Resolution
+
+To keep the compiled kernels for later pods, set `compileCache.mode` in the `charts/all/ray-serve-llm/values.yaml` file in your fork to `node`, for one GPU node, or to `shared`, for a storage class that offers the `ReadWriteMany` access mode, and push the change. The `node` and `shared` modes have not run on {ocp}.
+
+[id="next-steps-vllm-ray-troubleshooting"]
+== Next steps
+
+* link:/patterns/vllm-ray-inference-server/getting-started/[Getting started]
+* link:/patterns/vllm-ray-inference-server/cluster-sizing/[Cluster sizing]
