@@ -38,7 +38,7 @@ This pattern deploys a private Large Language Model (LLM) server on {rh-ocp}, an
 
 Compared with the load that you expect, these give a starting estimate of how many GPUs you need. For this estimate, serve the model that you plan to use, as link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serving a different model] describes, because the default model is a small one.
 
-On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one server instance with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. link:https://eugo.io[Eugo] maintains the pattern as community content in the {sandbox-tier-first}.
+On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one server instance with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. link:https://eugo.io[Eugo] maintains the pattern as community content in the {sandbox-tier-first}. Eugo makes high-performance computing the default for AI, agents, scientific discovery, and enterprise data: it compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern itself installs stock packages only.
 
 [WARNING]
 ====
