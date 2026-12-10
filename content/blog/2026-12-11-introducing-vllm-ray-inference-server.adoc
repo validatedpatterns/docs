@@ -1,0 +1,56 @@
+---
+date: 2026-12-11
+title: "Measure your LLM server on your own GPU: introducing the vLLM Ray Inference Server pattern"
+summary: A new sandbox pattern deploys a large language model server on OpenShift, with a notebook that measures it on your own GPU and an optional comparison that tells a real change from run-to-run noise.
+author: Ben Leff, Eugo
+blog_tags:
+- patterns
+- announce
+- ai
+---
+:toc:
+:imagesdir: /images
+
+The link:/patterns/vllm-ray-inference-server/[vLLM Ray Inference Server pattern] is now in the sandbox tier of Validated Patterns. It answers a question that every team that serves a large language model (LLM) keeps asking: is this server fast enough on your GPU, and does a change make it faster or slower?
+
+Eugo maintains the pattern as community content. Red Hat does not produce, support, or validate it.
+
+== What the pattern deploys
+
+From your own fork of the link:https://github.com/eugo-inc/vllm-ray-inference-server[pattern repository], Red Hat OpenShift GitOps deploys the following on Red Hat OpenShift Container Platform:
+
+* An OpenAI-compatible LLM server. Ray Serve LLM runs the vLLM engine in one pod on one NVIDIA GPU. The cluster builds the server image itself from the vLLM, Ray, and PyTorch projects' releases, with every Python package pinned by hash, so a rebuild installs the same packages.
+* A JupyterLab notebook that measures the running server with the same requests every time. It reports throughput and time to first token at 1, 8, and 32 concurrent requests.
+* GPU enablement: Node Feature Discovery and the NVIDIA GPU Operator, or the ones that your cluster already runs.
+
+On AWS, the pattern creates one GPU instance by default, a `g6.2xlarge` with one NVIDIA L4 GPU, so that you can measure before you buy GPUs. AWS bills for this instance as long as it runs, and uninstalling the pattern does not delete it. The link:/patterns/vllm-ray-inference-server/getting-started/[Getting started] page shows how to delete it.
+
+== Why measure on your own GPU
+
+Most teams cannot answer the speed question with numbers that they trust:
+
+* Before buying GPUs, the only numbers available are published benchmarks from other hardware and other models. Teams that size from them can buy too few GPUs, so their users get slow answers, or too many, so GPUs sit idle.
+* Before an upgrade, teams time one run before the change and one run after. Two starts of the same server can differ in speed, so this comparison cannot tell a real improvement from noise.
+* After an incident, a server image that installs the newest packages has changed with every build, so nobody can say whether the cause was their own change or a package.
+
+The notebook gives numbers from your own GPU and your own model. With the load that you expect, they give a starting estimate of how many GPUs you need.
+
+== Telling a real change from noise
+
+An link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[optional comparison] runs two server images or settings, such as your current server and a candidate release, in repeated rounds next to identical copies of each. It reports a difference only when the difference is larger than the noise between starts and passes a statistical test. The comparison takes its sign test, Holm's correction, and its fewest-rounds rule from link:https://github.com/eugo-inc/pairbench[pairbench], Eugo's open source benchmarking tool, installed unmodified from PyPI.
+
+== Where the pattern fits
+
+The pattern is a reference point for what open source vLLM and Ray do on your own GPU, measured the same way each time. It complements link:https://www.redhat.com/en/products/ai/inference[Red Hat AI Inference] and Red Hat OpenShift AI, which remain the supported servers.
+
+== Partner results: Eugo
+
+Eugo makes high-performance computing the default for AI, agents, scientific discovery, and enterprise data: it compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern itself installs stock packages only.
+
+Eugo timed how long each server took to start and stream its first token, in Docker containers on one NVIDIA workstation, not on OpenShift. As shipped, the median start of the upstream `vllm/vllm-openai` v0.33.0 image took 3.6 times as long as that of Eugo's next release build in one comparison, and 4.5 times as long in another. For the settings and the other runs, see link:/patterns/vllm-ray-inference-server/partner-results/[Partner results: Eugo].
+
+== Get started
+
+* Install the pattern by following link:/patterns/vllm-ray-inference-server/getting-started/[Getting started].
+* Report a problem or ask a question in the link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[pattern's GitHub issues].
+* To work with Eugo, visit link:https://eugo.io[eugo.io] or write to mailto:info@eugo.io[info@eugo.io].
