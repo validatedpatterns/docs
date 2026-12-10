@@ -101,14 +101,9 @@ $ oc get configmap -n vllm-notebook -l app.kubernetes.io/component=compare-run
 
 For the other settings and the steps after a run, see link:https://github.com/eugo-inc/vllm-ray-inference-server#run-a-comparison[Run a comparison] in the pattern README.
 
-On {ocp}, the image comparison has had these runs:
+On {ocp}, the image comparison has had one full-length run on a new cluster on AWS with one NVIDIA L4 GPU, where the pattern reused the cluster's GPU Operators. This run used the default rounds and load to compare and report on all four primary cases. The upstream vLLM 0.33.0 came out ahead in all four cases when compared against the pattern server (vLLM 0.29.0 on Ray Serve LLM, which then sent each streamed token in its own write, before the default became a write every 20 ms). Because the two sides being compared differ in both vLLM version and serving stack, the run does not identify which change was responsible for this difference. Shorter comparisons, also in the scale-out mode, finished every server start.
 
-* One full-length run with the default rounds and load, on a new cluster on AWS with one NVIDIA L4 GPU, where the pattern reused the cluster's GPU Operators. It compared upstream vLLM 0.33.0 with the pattern's own server (vLLM 0.29.0 on Ray Serve LLM, which then sent each streamed token in its own write, before the default became a write every 20 ms). Upstream vLLM 0.33.0 came out ahead in all 4 of its primary cases. The two sides differ in both vLLM version and serving stack, so the run does not say which of the two made the difference.
-* Shorter comparisons, also in the scale-out mode, which finished every server start.
-
-A later comparison in Docker on AWS, with one NVIDIA L4 GPU and upstream vLLM 0.29.0, the same vLLM version as the server, gave the server 0.87 times upstream's output tokens per second at 32 concurrent requests after the change to a write every 20 ms, where an earlier run of the same kind before the change gave 0.46 times.
-
-For the settings and what has not been checked, see the link:https://github.com/eugo-inc/vllm-ray-inference-server#compare-two-images[Compare two images] section of the pattern README.
+A later comparison in Docker on AWS, with one NVIDIA L4 GPU and upstream vLLM 0.29.0 (matching the pattern server version) showed that, with 32 concurrent requests, the pattern server had 0.87 times upstream's output tokens per second when configuration changed to write every 20 ms. An earlier run without this write change showed 0.46 times upstream's output tokens per second. For more detailed information on settings and test omissions, see link:https://github.com/eugo-inc/vllm-ray-inference-server#compare-two-images[Compare two images] in the pattern README.
 
 [id="tuning-engine-settings-vllm-ray"]
 === Tuning the engine settings
