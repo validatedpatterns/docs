@@ -20,7 +20,7 @@ Eugo maintains the pattern as community content. Red Hat does not produce, suppo
 From your own fork of the link:https://github.com/eugo-inc/vllm-ray-inference-server[pattern repository], Red Hat OpenShift GitOps deploys the following on Red Hat OpenShift Container Platform:
 
 * An OpenAI-compatible LLM server. Ray Serve LLM runs the vLLM engine in one pod on one NVIDIA GPU. The cluster builds the server image itself from the vLLM, Ray, and PyTorch projects' releases, with every Python package pinned by hash, so a rebuild installs the same packages.
-* A JupyterLab notebook that measures the running server with the same requests every time. It reports throughput and time to first token at 1, 8, and 32 concurrent requests.
+* A JupyterLab notebook that measures the running server with the same requests every time. It reports the time to first token for requests sent one at a time, and throughput at 1, 8, and 32 concurrent requests.
 * GPU enablement: Node Feature Discovery and the NVIDIA GPU Operator, or the ones that your cluster already runs.
 
 On AWS, the pattern creates one GPU instance by default, a `g6.2xlarge` with one NVIDIA L4 GPU, so that you can measure before you buy GPUs. AWS bills for this instance as long as it runs, and uninstalling the pattern does not delete it. The link:/patterns/vllm-ray-inference-server/getting-started/[Getting started] page shows how to delete it.

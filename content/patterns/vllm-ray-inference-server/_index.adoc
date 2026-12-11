@@ -66,7 +66,7 @@ Every team that serves an LLM has to answer the same question, again and again: 
 
 The pattern gives one fix for each cause:
 
-. *Numbers from your own hardware:* the notebook benchmarks the server on your own GPU, with the same requests every time. It reports throughput and time to first token at 1, 8, and 32 concurrent requests, which gives a starting estimate of how many GPUs you need.
+. *Numbers from your own hardware:* the notebook benchmarks the server on your own GPU, with the same requests every time. It reports the time to first token for requests sent one at a time, and throughput at 1, 8, and 32 concurrent requests, which gives a starting estimate of how many GPUs you need.
 . *A reproducible build:* the server image installs every Python package link:/patterns/vllm-ray-inference-server/architecture/#pinned-versions-vllm-ray[pinned by hash], so a rebuild installs the same Python packages. They change only with a commit, which can be reviewed after an incident.
 . *A comparison that accounts for noise:* an link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[optional comparison] runs two server images or settings, such as your current one and a candidate, in repeated rounds next to identical copies. It reports a difference only when the difference is larger than the noise between starts and passes a statistical test.
 
