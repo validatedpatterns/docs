@@ -38,7 +38,7 @@ This pattern deploys a private Large Language Model (LLM) server on {rh-ocp}, an
 
 Compared with the load that you expect, these give a starting estimate of how many GPUs you need. For this estimate, serve the model that you plan to use, as link:/patterns/vllm-ray-inference-server/ideas-for-customization/#changing-the-model-vllm-ray[Serving a different model] describes, because the default model is a small one.
 
-On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one server instance with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. Eugo maintains the pattern as community content in the {sandbox-tier-first}.
+On {AWS}, you can measure on a cloud GPU instance before you buy GPUs; by default, the pattern creates one server instance with an NVIDIA L4 GPU. The server is OpenAI-compatible: it uses the request format of the OpenAI API, so clients written for that API work with it. link:https://eugo.io[Eugo] maintains the pattern as community content in the {sandbox-tier-first}. Eugo makes high-performance computing the default for AI, agents, scientific discovery, and enterprise data: it compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern itself installs stock packages only.
 
 [WARNING]
 ====
@@ -66,7 +66,7 @@ Every team that serves an LLM has to answer the same question, again and again: 
 
 The pattern gives one fix for each cause:
 
-. *Numbers from your own hardware:* the notebook benchmarks the server on your own GPU, with the same requests every time. It reports throughput and time to first token at 1, 8, and 32 concurrent requests, which gives a starting estimate of how many GPUs you need.
+. *Numbers from your own hardware:* the notebook benchmarks the server on your own GPU, with the same requests every time. It reports the time to first token for requests sent one at a time, and throughput at 1, 8, and 32 concurrent requests, which gives a starting estimate of how many GPUs you need.
 . *A reproducible build:* the server image installs every Python package link:/patterns/vllm-ray-inference-server/architecture/#pinned-versions-vllm-ray[pinned by hash], so a rebuild installs the same Python packages. They change only with a commit, which can be reviewed after an incident.
 . *A comparison that accounts for noise:* an link:/patterns/vllm-ray-inference-server/ideas-for-customization/#comparing-images-vllm-ray[optional comparison] runs two server images or settings, such as your current one and a candidate, in repeated rounds next to identical copies. It reports a difference only when the difference is larger than the noise between starts and passes a statistical test.
 
@@ -163,7 +163,7 @@ Eugo timed how long each server took to start and stream its first token, in Doc
 [id="support-vllm-ray"]
 == Support
 
-Eugo maintains the pattern and supports it on a best-effort basis through link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[GitHub issues] in the pattern repository. The maintainers do not guarantee a response time. Red{nbsp}Hat does not produce, support, or validate this pattern. For an issue with a product that the pattern deploys, contact the vendor of that product.
+Eugo maintains the pattern and supports it on a best-effort basis through link:https://github.com/eugo-inc/vllm-ray-inference-server/issues[GitHub issues] in the pattern repository. The maintainers do not guarantee a response time. Red{nbsp}Hat does not produce, support, or validate this pattern. For an issue with a product that the pattern deploys, contact the vendor of that product. To work with Eugo, visit link:https://eugo.io[eugo.io] or write to mailto:info@eugo.io[info@eugo.io].
 
 [id="next-steps-vllm-ray"]
 == Next steps
