@@ -33,6 +33,9 @@ To make up for this the framework collects some cluster information in order to 
 | `global.clusterPlatform`
 | Name of the platform
 | `aws`, `azure`, `gcp`
+| `global.clusterRegion`
+| Cloud region of the cluster (detected from infrastructure status on AWS/GCP, or from the `topology.kubernetes.io/region` node label on other platforms)
+| `us-east-1`, `europe-west1`
 | `global.clusterVersion`
 | OpenShift Cluster Version
 | `4.16`
