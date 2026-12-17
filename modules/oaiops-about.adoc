@@ -1,0 +1,69 @@
+:_content-type: CONCEPT
+:imagesdir: ../../images
+
+[id="about-openshift-aiops-platform"]
+= About the OpenShift AIOps Self-Healing Platform
+
+Use case::
+
+* Detect unusual CPU, memory, and error-rate behavior on one OpenShift cluster.
+* Call a coordination engine API with a recommended action and a confidence score.
+* Restart a pod, or ask OpenShift GitOps to sync an application.
+* Train the models again from notebooks when you have new metrics.
+
+This pattern manages one cluster.
+Managed clusters are out of scope for this release.
+`spoke_support` is `false` in the pattern metadata.
+
+Background::
+
+The pattern pairs two machine-learning models with a small coordination service.
+Notebooks or the Model Context Protocol (MCP) server score the current metrics.
+The coordination engine then restarts a pod or syncs the OpenShift GitOps application that owns it.
+
+Both models are served by KServe.
+Isolation Forest scores anomalies.
+A second model forecasts resource use.
+Weekly training runs as a Tekton pipeline from the notebooks in this repository.
+
+The primary install target is Red Hat OpenShift Service on AWS (ROSA) Classic.
+The same pattern runs on installer-provisioned infrastructure, bare metal, and single-node OpenShift.
+It has been exercised on OpenShift 4.20, 4.21, and 4.22.
+
+A walkthrough of that loop is the link:https://kubeheal.github.io/self-healing-workshop/[Self-Healing Workshop].
+
+[id="about-solution"]
+== About the solution
+
+* *Models.* KServe serves an anomaly detector and a predictive model. The notebooks under `notebooks/02-anomaly-detection/` train both.
+* *Coordination engine.* A Go service on port 8080 records the request, checks how the workload was deployed, and runs the matching action. It also publishes Prometheus metrics on port 9090.
+* *Notebooks.* The workbench is where you collect metrics, train, and call the coordination engine. See link:/patterns/openshift-aiops-platform/developing[Developing with notebooks].
+* *MCP server.* OpenShift Lightspeed can query cluster health through the MCP server. See link:/patterns/openshift-aiops-platform/integrations[Integrations].
+* *Topology.* Set `cluster.topology` to `ha` or `sno`. Storage classes follow that choice. See link:/patterns/openshift-aiops-platform/ideas-for-customization[Ideas for customization].
+
+[id="about-technology"]
+== About the technology
+
+link:https://www.redhat.com/en/technologies/cloud-computing/openshift[Red Hat OpenShift]::
+The cluster that runs the pattern and the workloads it watches.
+
+link:https://www.redhat.com/en/technologies/cloud-computing/openshift/aws[Red Hat OpenShift Service on AWS]::
+The primary place to install the pattern.
+The control plane is managed.
+You size worker machine pools.
+
+link:https://www.redhat.com/en/technologies/cloud-computing/openshift/openshift-ai[Red Hat OpenShift AI]::
+Hosts the workbench and the KServe InferenceServices.
+
+link:https://www.redhat.com/en/technologies/cloud-computing/openshift/gitops[Red Hat OpenShift GitOps]::
+Deploys the pattern from your fork and syncs applications when the coordination engine asks it to.
+
+link:https://docs.redhat.com/en/documentation/red_hat_openshift_pipelines[Red Hat OpenShift Pipelines]::
+Runs the notebook training jobs with Tekton.
+
+link:https://www.redhat.com/en/technologies/cloud-computing/openshift-data-foundation[Red Hat OpenShift Data Foundation]::
+Optional object storage for clusters that do not use Amazon S3.
+ROSA uses Amazon S3 and does not require this product.
+
+Design notes for these choices are the link:https://github.com/KubeHeal/openshift-aiops-platform/tree/main/docs/adrs[architecture decision records (ADRs)].
+Start with the link:https://github.com/KubeHeal/openshift-aiops-platform/blob/main/docs/adrs/002-hybrid-self-healing-approach.md[hybrid self-healing decision record].

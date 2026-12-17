@@ -1,0 +1,20 @@
+---
+title: Getting started
+weight: 10
+aliases: /openshift-aiops-platform/getting-started/
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+
+include::modules/oaiops-deploying.adoc[leveloffset=+1]
+
+[id="next-steps_openshift-aiops-platform-getting-started"]
+== Next steps
+
+* Review link:../cluster-sizing[cluster sizing] to confirm the cluster meets the pattern requirements.
+* Change topology or storage in link:../ideas-for-customization[Ideas for customization].
+* Open the workbench from link:../developing[Developing with notebooks].
+* Add link:../integrations[integrations] such as ServiceNow, PagerDuty, or Slack.
+* If the install does not become healthy, see link:../troubleshooting[Troubleshooting].

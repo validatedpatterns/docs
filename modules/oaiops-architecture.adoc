@@ -1,0 +1,103 @@
+:_content-type: CONCEPT
+:imagesdir: ../../images
+
+[id="architecture-openshift-aiops"]
+= Architecture
+
+The pattern runs on one OpenShift cluster.
+Managed clusters are out of scope for this release.
+
+== Overview
+
+OpenShift cluster::
+Runs Red Hat OpenShift AI, KServe, the coordination engine, OpenShift GitOps, and Prometheus.
+
+Git repository::
+Your fork is the source of truth.
+OpenShift GitOps syncs the pattern and application manifests from that repository.
+
+Model storage and serving::
+Model files live in S3-compatible storage.
+On ROSA that storage is Amazon S3.
+KServe serves `anomaly-detector` and `predictive-analytics`.
+
+.Logical architecture of the OpenShift AIOps Self-Healing Platform
+image::openshift-aiops-platform/aiops-logical-architecture.png[Logical architecture]
+
+The diagram shows one cluster.
+A Git sync lands on OpenShift GitOps.
+Prometheus sends metrics to KServe.
+KServe returns an inference result to the coordination engine, which asks OpenShift GitOps to remediate.
+Model files stay in S3-compatible object storage.
+
+== Self-healing data flow
+
+. Prometheus reports an anomaly.
+. A notebook, or the Model Context Protocol (MCP) server, calls KServe.
+. The caller posts the incident to the coordination engine.
+. The coordination engine selects an action.
+. OpenShift GitOps syncs the application, or the engine recreates the pod.
+. The outcome is stored for the next Tekton training run.
+
+.Self-healing data flow
+image::openshift-aiops-platform/aiops-dataflow.png[Self-healing data flow]
+
+== Coordination engine
+
+The coordination engine is a Go service.
+It exposes `/health` for probes and `/api/v1/health` for a dependency check.
+Prometheus metrics are on port 9090.
+
+.Coordination engine decision flow
+image::openshift-aiops-platform/aiops-decision-flow.png[Coordination engine decision flow]
+
+Deployment detection::
+The engine looks at labels and owner references to see whether OpenShift GitOps manages the workload.
+
+Argo CD sync::
+For a workload managed by OpenShift GitOps, the engine syncs that application.
+
+Pod recreate::
+For a workload that was created directly, the engine deletes the pod so the controller creates it again.
+
+KServe::
+Notebooks call the InferenceServices.
+The engine can call the same predict APIs.
+
+== GitOps
+
+.GitOps architecture
+image::multicloud-gitops/spi-multi-cloud-gitops-sd-security.png[GitOps architecture]
+
+Application changes go through Git.
+You can review the commit, and you can revert it.
+The coordination engine uses that same path when it syncs an application.
+
+== Machine learning pipeline
+
+.Model training and serving
+image::openshift-aiops-platform/aiops-ml-pipeline.png[Model training and serving]
+
+Notebooks collect Prometheus metrics and train the two models.
+A Tekton pipeline runs the notebooks.
+The model files are written to object storage.
+KServe loads them.
+The coordination engine calls the predict API.
+A later training run uses the remediation outcomes.
+
+On a highly available cluster with OpenShift Data Foundation, shared model files use CephFS.
+On ROSA and on single-node OpenShift, persistent volumes use `gp3-csi` and object storage is Amazon S3 or NooBaa.
+
+== How the pattern is deployed
+
+The Validated Patterns Operator creates the Argo CD applications from your fork.
+Helm values come from `values-global.yaml` and `values-hub.yaml`.
+Secrets stay outside Git.
+Optional credentials are loaded from a file in your home directory.
+See the link:https://github.com/KubeHeal/openshift-aiops-platform/blob/main/docs/adrs/030-hybrid-management-model.md[hybrid management architecture decision record (ADR)] for how cluster-scoped and namespaced resources are split.
+
+Related records:
+
+* link:https://github.com/KubeHeal/openshift-aiops-platform/blob/main/docs/adrs/002-hybrid-self-healing-approach.md[ADR-002: Hybrid self-healing]
+* link:https://github.com/KubeHeal/openshift-aiops-platform/blob/main/docs/adrs/019-validated-patterns-framework-adoption.md[ADR-019: Validated Patterns framework]
+* link:https://github.com/KubeHeal/openshift-aiops-platform/tree/main/docs/adrs[All architecture decision records]

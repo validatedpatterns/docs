@@ -1,0 +1,142 @@
+:_content-type: PROCEDURE
+:imagesdir: ../../images
+
+[id="deploying-openshift-aiops-platform"]
+= Deploying the OpenShift AIOps Self-Healing Platform
+
+Install the pattern on one OpenShift cluster with the Validated Patterns script.
+This procedure uses Red Hat OpenShift Service on AWS (ROSA) Classic, which is the primary target.
+Single-node OpenShift and installer-provisioned or bare metal clusters use the same command after you change the values described in link:/patterns/openshift-aiops-platform/ideas-for-customization[Ideas for customization].
+
+Cluster size is a requirement, not a prerequisite.
+See link:/patterns/openshift-aiops-platform/cluster-sizing[Cluster sizing] before you install.
+
+.Prerequisites
+
+* An OpenShift 4.20, 4.21, or 4.22 cluster.
+* A user with `cluster-admin` permissions on that cluster.
+* A GitHub account that can fork a repository.
+* The `oc`, `git`, `make`, and `podman` commands on your workstation.
+
+`./pattern.sh` runs Ansible inside a container.
+You do not need `helm`, `yq`, `jq`, or `ansible-navigator` on the workstation.
+
+If you do not already have a cluster, `scripts/create-rosa-cluster.sh` in the pattern repository can create a ROSA Classic cluster.
+
+.Procedure
+
+. Fork link:https://github.com/KubeHeal/openshift-aiops-platform[the pattern repository].
++
+Forking is required.
+The pattern synchronizes from your repository, not from the upstream repository.
+
+. Clone your fork:
++
+[source,terminal]
+----
+$ git clone https://github.com/<your-username>/openshift-aiops-platform.git
+$ cd openshift-aiops-platform
+----
+
+. Log in to the cluster:
++
+[source,terminal]
+----
+$ oc login --token=<your-token> --server=https://api.cluster.example.com:6443
+----
+
+. Create the values files when they are not already in your clone:
++
+[source,terminal]
+----
+$ cp values-global.yaml.example values-global.yaml
+$ cp values-hub.yaml.example values-hub.yaml
+----
+
+. Set `git.repoURL` in `values-global.yaml` to your fork:
++
+[source,yaml]
+----
+git:
+  repoURL: "https://github.com/<your-username>/openshift-aiops-platform.git"
+  revision: "main"
+----
+
+. Set the application repository URL in `values-hub.yaml` to the same fork:
++
+[source,yaml]
+----
+clusterGroup:
+  applications:
+    self-healing-platform:
+      repoURL: "https://github.com/<your-username>/openshift-aiops-platform.git"
+      targetRevision: main
+----
+
+. Commit and push only those two files:
++
+[source,terminal]
+----
+$ git add values-global.yaml values-hub.yaml
+$ git commit -m "Set the pattern repository URL to this fork"
+$ git push origin main
+----
+
+. Make a local copy of the secrets example outside your repository when an optional feature needs credentials.
++
+The default public GitHub install needs no credentials.
+Create this file only for an optional feature, such as a self-hosted Gitea mirror, a private notebook repository, an external registry, or an external database.
+The example file in the repository lists each case.
++
+[WARNING]
+====
+Do not add, commit, or push this file to your repository.
+Doing so might expose personal credentials to GitHub.
+====
++
+[source,terminal]
+----
+$ cp values-secret.yaml.example ~/values-secret-openshift-aiops-platform.yaml
+----
++
+`./pattern.sh` reads files from your home directory.
+Keep the secrets file there.
+
+. Install the pattern:
++
+[source,terminal]
+----
+$ ./pattern.sh make install
+----
++
+The script installs the Validated Patterns Operator, creates the Pattern resource, and starts the Argo CD synchronization.
+The command returns when the operator accepts the pattern.
+Synchronization continues after that.
+
+. Wait until the application is synced and healthy:
++
+[source,terminal]
+----
+$ oc get applications.argoproj.io -n self-healing-platform-hub
+----
++
+.Example output
++
+[source,terminal]
+----
+NAME                    SYNC STATUS   HEALTH STATUS
+self-healing-platform   Synced        Healthy
+----
+
+. Confirm the pattern pods are running:
++
+[source,terminal]
+----
+$ oc get pods -n self-healing-platform
+----
+
+OpenShift Data Foundation is not part of this procedure.
+On ROSA, model artifacts use Amazon S3.
+If the cluster has no S3-compatible storage, follow the storage steps in link:/patterns/openshift-aiops-platform/cluster-sizing[Cluster sizing].
+
+If the application stays out of sync, or a pod does not become ready, see link:/patterns/openshift-aiops-platform/troubleshooting[Troubleshooting].

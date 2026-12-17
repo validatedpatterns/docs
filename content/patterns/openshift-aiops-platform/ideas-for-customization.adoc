@@ -1,0 +1,102 @@
+---
+title: Ideas for customization
+weight: 60
+aliases: /openshift-aiops-platform/ideas-for-customization/
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+
+[id="about-customizing-openshift-aiops-pattern"]
+= About customizing the OpenShift AIOps Self-Healing Platform
+
+Change the pattern by editing `values-hub.yaml` in your fork, then commit and push that file.
+Argo CD applies the change.
+
+The install procedure documents ROSA Classic.
+The values on this page cover single-node OpenShift, storage class, object storage, and the platform ConfigMap.
+
+Notebooks, model training, and the workbench are in link:../developing[Developing with notebooks].
+OpenShift Lightspeed and notification examples are in link:../integrations[Integrations].
+
+[id="oaiops-single-node-values"]
+== Single-node OpenShift
+
+Set the topology and a ReadWriteOnce storage class before you install on a single node.
+`gp3-csi` is the class used on Amazon Web Services.
+
+[source,yaml]
+----
+cluster:
+  topology: "sno"
+
+storage:
+  modelStorage:
+    storageClass: "gp3-csi"
+----
+
+CephFS is not available on a single node.
+Use `gp3-csi` for persistent volumes on that topology.
+
+[id="oaiops-object-storage-values"]
+== Object storage
+
+ROSA uses Amazon S3.
+Set the bucket name in `values-hub.yaml`:
+
+[source,yaml]
+----
+objectStore:
+  enabled: true
+  backend: "aws-s3"
+  aws:
+    region: "us-east-1"
+    bucketName: "your-model-storage-bucket"
+----
+
+For installer-provisioned infrastructure or bare metal, use NooBaa from OpenShift Data Foundation:
+
+[source,yaml]
+----
+objectStore:
+  enabled: true
+  backend: "noobaa"
+  endpoint: "https://s3.openshift-storage.svc:443"
+----
+
+Create the NooBaa service with the storage steps in link:../cluster-sizing[Cluster sizing] when the cluster does not already have S3-compatible storage.
+
+[id="oaiops-storage-class-selection"]
+== Storage classes
+
+* Highly available clusters with OpenShift Data Foundation use `ocs-storagecluster-cephfs` (ReadWriteMany) for shared model storage, and `gp3-csi` (ReadWriteOnce) for a GPU training volume.
+* ROSA clusters use `gp3-csi` for persistent volumes and Amazon S3 for model artifacts.
+* Single-node clusters use `gp3-csi` only.
+
+[id="oaiops-platform-config"]
+== Platform configuration
+
+You can add a ConfigMap for operational settings in the `self-healing-platform` namespace:
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-config
+  namespace: self-healing-platform
+data:
+  CLUSTER_NAME: hub
+  COORDINATION_ENGINE_PORT: "8080"
+  METRICS_PORT: "8090"
+  ENVIRONMENT: development
+  LOG_LEVEL: INFO
+  MODEL_SERVING_TIMEOUT: 30s
+  PROMETHEUS_SCRAPE_INTERVAL: 30s
+  MAX_CONCURRENT_REMEDIATIONS: "5"
+  ENABLE_DRY_RUN_MODE: "false"
+----
+
+Use `LOG_LEVEL: DEBUG` while you are developing.
+Use `LOG_LEVEL: WARN` for a production cluster.

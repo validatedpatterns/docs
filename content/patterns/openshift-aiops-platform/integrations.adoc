@@ -1,0 +1,102 @@
+---
+title: Integrations
+weight: 30
+aliases: /openshift-aiops-platform/integrations/
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+
+[id="oaiops-integrations"]
+= Integrations
+
+The pattern ships a Model Context Protocol (MCP) server that OpenShift Lightspeed can call.
+ServiceNow, Slack, and PagerDuty are not installed for you.
+The examples below show ConfigMaps you can add in `self-healing-platform` when you want those notifications.
+
+[id="oaiops-mcp-server"]
+== MCP server
+
+The MCP server runs in the pattern namespace and exposes cluster health tools over HTTP:
+
+* Service: `http://mcp-server.self-healing-platform.svc.cluster.local:8080`
+* Tools include cluster health, pod lists, Prometheus queries, and log analysis.
+
+The server source is the link:https://github.com/KubeHeal/openshift-cluster-health-mcp[openshift-cluster-health-mcp] repository.
+
+[id="oaiops-lightspeed"]
+== OpenShift Lightspeed
+
+Open Lightspeed from the Help menu in the OpenShift console.
+Ask it about pod memory, coordination-engine anomalies, or InferenceService status.
+Lightspeed uses the MCP server for live cluster data.
+
+The notebooks under `notebooks/06-mcp-lightspeed-integration/` show the same calls from the workbench.
+See link:../developing[Developing with notebooks].
+
+[id="oaiops-servicenow"]
+== ServiceNow example
+
+This ConfigMap is an example.
+The pattern does not create the ServiceNow objects.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: servicenow-integration
+  namespace: self-healing-platform
+data:
+  config.yaml: |
+    servicenow:
+      instance_url: https://mycompany.service-now.com
+      username: aiops-integration
+      password_secret: servicenow-credentials
+      create_incident_on:
+        - severity: "critical"
+      update_incident_on_resolution: true
+----
+
+Store the password in a secret referenced by `password_secret`.
+Do not commit the password.
+
+[id="oaiops-slack"]
+== Slack example
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slack-integration
+  namespace: self-healing-platform
+data:
+  config.yaml: |
+    slack:
+      webhook_url_secret: slack-webhook
+      notify_on_remediation:
+        enabled: true
+        channel: "#platform-ops"
+----
+
+[id="oaiops-pagerduty"]
+== PagerDuty example
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pagerduty-integration
+  namespace: self-healing-platform
+data:
+  config.yaml: |
+    pagerduty:
+      integration_key_secret: pagerduty-key
+      auto_resolve_on_success: true
+      create_incident_on:
+        - remediation_status: "failed"
+        - severity: "critical"
+----
