@@ -35,7 +35,7 @@ Here's an inventory of what gets deployed by the **Ansible Edge GitOps** pattern
 | Ansible Edge GitOps-hub | Application | Ansible Edge GitOps-hub | Hub GitOps management
 | Red Hat OpenShift GitOps | Operator | openshift-operators | OpenShift GitOps
 | Red Hat Ansible Automation Platform | Operator | ansible-automation-platform | Ansible Automation
-| Red Hat OpenShift Data Foundations | Operator | openshift-storage | OpenShift Storage solution
+| Red Hat OpenShift Data Foundation | Operator | openshift-storage | OpenShift Storage solution
 | Red Hat OpenShift Virtualization | Operator | openshift-cnv | Virtualization software to run VMs
 | Edge GitOps VMs | VMs | edge-gitops-vms | Simulated Edge environment with VMs to manage
 | Hashicorp Vault | Operator | vault | Secrets Storage
