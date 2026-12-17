@@ -172,29 +172,39 @@ Diagram Variant PNG draw.io source ramendr-architecture-odf
 odf
 ramendr-architecture-odf.png
 ramendr-architecture-odf.drawio
+ramendr-architecture-techdemo
+techdemo
+ramendr-architecture-techdemo.png
+ramendr-architecture-techdemo.drawio
 ramendr-architecture-drpartner-s4
 drpartner-s4
 ramendr-architecture-drpartner-s4.png
 ramendr-architecture-drpartner-s4.drawio
-ramendr-architecture-drpartner-minimal
-drpartner-minimal
-ramendr-architecture-drpartner-minimal.png
-ramendr-architecture-drpartner-minimal.drawio
+ramendr-architecture-minimal
+minimal
+ramendr-architecture-minimal.png
+ramendr-architecture-minimal.drawio
 hub-managed-connectivity
 All variants
 hub-managed-connectivity-odf.png (and per-variant tabs)
 hub-managed-connectivity.drawio
 odf schematic Full hub/spoke schematic. DRPolicies live on the hub with the RamenDR Hub Operator and become volume replications and volume group replications on the managed clusters. The hub operator orchestrates the RamenDR Cluster Operators, which manage those replications plus OpenShift Data Foundation and OpenShift ADP (Kubernetes object backups), along with Submariner and Edge GitOps VMs.
 Figure 1. RamenDR Starter Kit architecture (odf) draw.io source: ramendr-architecture-odf.drawio
+techdemo schematic Extends the odf Regional DR layout with Ansible Automation Platform on the hub and demo workloads on the managed clusters. Hub connectivity, OpenShift Data Foundation, Submariner, MirrorPeer, and DRPC behavior match odf. Additional components:
+Ansible Automation Platform Operator, AAP instance, and aap-config application driven by the ramendr-techdemo-config-as-code repository
+Boutique demo application on spoke clusters, with Redis configured as an external service pointing at the Redis VM
+Redis RHEL 9 VM (rhel9-redis-001) for Boutique and AAP Redis discovery playbooks
+Windows Server 2022 desktop VM pulled from a private Quay image (requires privatevm-credentials)
+Figure 2. RamenDR Starter Kit architecture (techdemo) draw.io source: ramendr-architecture-techdemo.drawio
 drpartner-s4 schematic Hub S4 Object store for OpenShift ADP Kubernetes object backups. Partner CSI on the managed clusters provides VM data replication. DRPolicies live on the hub and become volume replications and volume group replications on the managed clusters. The RamenDR Hub Operator orchestrates the cluster operators. The pattern does not create DRPC or VMs.
-Figure 2. RamenDR Starter Kit architecture (drpartner-s4) draw.io source: ramendr-architecture-drpartner-s4.drawio
-drpartner-minimal schematic Red Hat Advanced Cluster Management (RHACM) and partner operators only. S3-compatible storage for OpenShift ADP is bring-your-own; this variant does not deploy S4. DRPolicies live on the hub and become volume replications and volume group replications on the managed clusters. The pattern does not create DR CRs.
-Figure 3. RamenDR Starter Kit architecture (drpartner-minimal) draw.io source: ramendr-architecture-drpartner-minimal.drawio
+Figure 3. RamenDR Starter Kit architecture (drpartner-s4) draw.io source: ramendr-architecture-drpartner-s4.drawio
+minimal schematic Red Hat Advanced Cluster Management (RHACM) and partner operators only. S3-compatible storage for OpenShift ADP is bring-your-own; this variant does not deploy S4. DRPolicies live on the hub and become volume replications and volume group replications on the managed clusters. The pattern does not create DR CRs.
+Figure 4. RamenDR Starter Kit architecture (minimal) draw.io source: ramendr-architecture-minimal.drawio
 TLS and CA (current implementation) Certificate handling is delivered by external charts deployed via Argo CD, not local policy YAML in the pattern repository.
 Chart Role vp-manage-proxy-cluster-ca
 Differential CA bundle for cluster API/ingress CAs (all variants)
 opp-policy-chart
-s3CaInjector injects caCertificates on Ramen s3StoreProfiles (odf, drpartner-s4)
+s3CaInjector injects caCertificates on Ramen s3StoreProfiles (odf, techdemo, drpartner-s4)
 Chart overrides live in the pattern repository:
 overrides/values-vp-manage-proxy-cluster-ca-hub.yaml
 overrides/values-vp-manage-proxy-cluster-ca-resilient.yaml
@@ -2207,7 +2217,7 @@ Clone the forked copy of this repository.
 $ git clone git@github.com:your-username/ramendr-starter-kit.git Go to your repository: Ensure you are in the root directory of your Git repository by using:
 $ cd /path/to/your/repository Run the following command to set the upstream repository:
 $ git remote add -f upstream git@github.com:validatedpatterns/ramendr-starter-kit.git Verify the setup of your remote repositories by running the following command:
-$ git remote -v Example output origin	git@github.com:kquinn1204/ramendr-starter-kit.git (fetch) origin	git@github.com:kquinn1204/ramendr-starter-kit.git (push) upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (fetch) upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (push) Decide which install variant to use and set main.variant in values-global.yaml before install. The default is odf. For variant purposes and verification differences, see Install variants on the pattern overview page.
+$ git remote -v Example output origin	git@github.com:USER/ramendr-starter-kit.git (fetch) origin	git@github.com:USER/ramendr-starter-kit.git (push) upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (fetch) upstream	git@github.com:validatedpatterns/ramendr-starter-kit.git (push) Decide which install variant to use and set main.variant in values-global.yaml before install. The default is odf. For variant purposes and verification differences, see Install variants on the pattern overview page.
 main: variant: odf Make a local copy of secrets template outside of your repository to hold credentials for the pattern.
 Do not add, commit, or push this file to your repository. Doing so may expose personal credentials to GitHub.
 Run the following commands:
@@ -2217,9 +2227,10 @@ $ vi ~/values-secret.yaml Edit the vm-ssh section to include the username, priva
 Edit the cloud-init section to include the userData block to use with cloud-init. For example:
 - name: cloud-init vaultPrefixes: - global fields: - name: userData value: |- #cloud-config user: &#39;cloud-user&#39; password: &#39;cloud-user&#39; chpasswd: { expire: False } Edit the aws section to refer to the file containing your AWS credentials:
 - name: aws fields: - name: aws_access_key_id ini_file: ~/.aws/credentials ini_key: aws_access_key_id - name: aws_secret_access_key ini_file: ~/.aws/credentials ini_key: aws_secret_access_key - name: baseDomain value: aws.example.com - name: pullSecret path: ~/pull_secret.json - name: ssh-privatekey path: ~/.ssh/privatekey - name: ssh-publickey path: ~/.ssh/publickey Edit the openshiftPullSecret section to refer to the file containing your OpenShift pull secret:
-- name: openshiftPullSecret fields: - name: .dockerconfigjson path: ~/pull_secret.json If you selected the drpartner-s4 variant, add the two Vault secrets required for hub vp-s4-storage. Paths must match the chart overrides in variants/drpartner-s4/values-drpartner-s4.yaml (s4UICredentials.vaultKey and s4APICredentials.vaultKey). The drpartner-minimal variant does not deploy vp-s4-storage and does not need these secrets.
+- name: openshiftPullSecret fields: - name: .dockerconfigjson path: ~/pull_secret.json If you selected the drpartner-s4 variant, add the two Vault secrets required for hub vp-s4-storage. Paths must match the chart overrides in variants/drpartner-s4/values-drpartner-s4.yaml (s4UICredentials.vaultKey and s4APICredentials.vaultKey). The minimal variant does not deploy vp-s4-storage and does not need these secrets.
 - name: s4-ui-credentials vaultPrefixes: - global fields: - name: UI_USERNAME value: s4admin onMissingValue: error - name: UI_PASSWORD onMissingValue: generate override: true vaultPolicy: advancedPolicy - name: s4-api-credentials vaultPrefixes: - global fields: - name: AWS_ACCESS_KEY_ID value: s4admin onMissingValue: error - name: AWS_SECRET_ACCESS_KEY onMissingValue: generate override: true vaultPolicy: advancedPolicy External Secrets merges both Vault entries into Kubernetes Secret s4-credentials in the vp-s4-storage namespace. Defaults in values-secret.yaml.template use s4admin for the UI user and access key ID; the password and secret key can be generated when onMissingValue: generate and vaultPolicies.advancedPolicy are set in your secrets file.
-Add kubeconfig secrets for each regional DR cluster. See Using bring your own cluster (BYOC). If you instead plan to disable BYOC in favor of Hive-provisioned managed clusters, you can skip this step.
+If you selected the techdemo variant, add the privatevm-credentials Vault secret so the pattern can pull the Windows Server 2022 disk image from the private Quay repository referenced in variants/techdemo/values-egv-dr.yaml. The Vault path must be secret/data/global/privatevm-credentials.
+- name: privatevm-credentials vaultPrefixes: - global fields: - name: accessKeyId value: &#39;&lt;quay-robot-username&gt;&#39; - name: secretKey value: &#39;&lt;quay-robot-token&gt;&#39; Add kubeconfig secrets for each regional DR cluster. See Using bring your own cluster (BYOC). If you instead plan to disable BYOC in favor of Hive-provisioned managed clusters, you can skip this step.
 - name: ocp-primary_cluster_kubeconfig fields: - name: kubeconfig path: /path/to/ocp-primary/kubeconfig - name: ocp-secondary_cluster_kubeconfig fields: - name: kubeconfig path: /path/to/ocp-secondary/kubeconfig Create and switch to a new branch named my-branch, by running the following command:
 $ git checkout -b my-branch The pattern will infer the baseDomain of your cluster based on the clusterDomain which is tracked by the pattern operator. Previously, this required the pattern to be forked to be useful - but this is no longer the case. You may still wish to change other settings in the RDR chart’s values file, such as aws.region settings. This file is at overrides/values-cluster-names.yaml. If you do make customizations to this or other files, it is necessary to fork the pattern so that the changes will be seen by ArgoCD. If you made any changes to this or any other files tracked by git, git add them and then commit the changes by running the following command:
 $ git commit -m &#34;any updates&#34; Push the changes to your forked repository:
@@ -2251,18 +2262,24 @@ Verification Verify that the Operators have been installed on the hub cluster. N
 Figure 1. RamenDR Hub Operators Verify that the primary and secondary managed clusters are available in Red Hat Advanced Cluster Management (RHACM). For the default BYOC path, clusters should already be registered before install completes. For the Hive path, cluster creation can take close to an hour on AWS. On the hub cluster, navigate to All Clusters in the OpenShift Container Platform web console:
 Figure 2. RamenDR Clusters Wait some time for everything to deploy to all the clusters. It might take up to another hour from when the managed clusters finish building. You can track the progress through the Hub ArgoCD UI from the nines menu, especially the &#34;opp-policy&#34; and the &#34;regional-dr&#34; applications. Most of the critical resources are in the regional-dr application (at present, the opp-policy app may show missing/out-of-sync, and the regional-dr app may show OutOfSync - even when both are healthy. We are working on a fix, track bug progress here):
 Figure 3. RamenDR Starter Kit Applications For the odf variant (default), the Virtual Machines will be deployed and the Disaster Recovery Placement Control (DRPC) will show that resources are now protected. This screen can be reached via All Clusters → Data Services → Disaster Recovery → Protected Applications on the hub cluster. Normally it will be faster to synchronize Kubernetes objects than Application volumes. When these indicators both show Healthy it is safe to trigger a failover:
-Figure 4. RamenDR Starter Kit Applications For the odf variant, you might want to see the VMs themselves running. They will be on the primary cluster in the Virtualization → VirtualMachines area. The pattern configures 4 RHEL9 VMs by default:
-Figure 5. RamenDR Starter Kit Trigger Failover, part 1 For the odf variant, clicking the Failover option will bring up a modal dialog that indicates where the failover will move the workload, and when the last known good state of the workload is. Click the Initiate button to begin the failover:
-Figure 6. RamenDR Starter Kit Trigger Failover, part 2 For the odf variant, while the failover is happening, you can watch the progress of it in the activity area. When it is done, it will say (with a discovered application) that it is necessary to clean up application resources to allow replication to start in the other direction. Notice that the primary cluster should have changed:
-Figure 7. RamenDR Starter Kit Failover Cleanup For the odf variant, the pattern provides a script to do this cleanup. Invoke it with your Hub cluster KUBECONFIG set and run ./pattern.sh scripts/cleanup-gitops-vms-non-primary.sh:
-Figure 8. RamenDR Starter Kit Failover Cleanup For the odf variant, after a few minutes, the resources should show healthy and protected again (the PVCs take a few minutes to synchronize):
-Figure 9. RamenDR Starter Kit Reprotected Verifying partner variants After sync, expect the following differences for the partner install variants.
+Figure 4. RamenDR Starter Kit protected applications For the odf variant, you might want to see the VMs themselves running. They will be on the primary cluster in the Virtualization → VirtualMachines area. The pattern configures 4 RHEL9 VMs by default:
+Figure 5. RamenDR Starter Kit running VMs For the odf variant, clicking the Failover option will bring up a modal dialog that indicates where the failover will move the workload, and when the last known good state of the workload is. Click the Initiate button to begin the failover:
+Figure 6. RamenDR Starter Kit Trigger Failover, part 1 Figure 7. RamenDR Starter Kit Trigger Failover, part 2 For the odf variant, while the failover is happening, you can watch the progress of it in the activity area. When it is done, it will say (with a discovered application) that it is necessary to clean up application resources to allow replication to start in the other direction. Notice that the primary cluster should have changed:
+Figure 8. RamenDR Starter Kit Failover Cleanup For the odf variant, the pattern provides a script to do this cleanup. Invoke it with your Hub cluster KUBECONFIG set and run ./pattern.sh scripts/cleanup-gitops-vms-non-primary.sh:
+Figure 9. RamenDR Starter Kit Failover Cleanup For the odf variant, after a few minutes, the resources should show healthy and protected again (the PVCs take a few minutes to synchronize):
+Figure 10. RamenDR Starter Kit Reprotected Verifying the techdemo variant After sync, expect the following differences from the default odf variant.
+Hub operators and applications match odf Regional DR (including odf-dr and regional-dr), plus Ansible Automation Platform Operator, AAP instance, and aap-config applications.
+ACM Observability is not deployed (simplified demo install).
+The regional-dr application uses variants/techdemo/values-egv-dr.yaml instead of the default edge-gitops-vms overrides.
+Spoke workloads include the Boutique demo application with external Redis pointed at the rhel9-redis-001 VM service, a Redis RHEL 9 VM (role: redis), and a Windows Server 2022 desktop VM (role: desktop).
+Protected applications and failover workflows match the odf verification steps above. Confirm Boutique, the Redis VM, and the Windows VM on the primary cluster under Virtualization → VirtualMachines and the Boutique namespace.
+Verifying partner variants After sync, expect the following differences for the partner install variants.
 drpartner-s4 Hub operators include Multicluster Orchestrator (Ramen), OpenShift Virtualization, and OADP. Submariner is disabled in opp-policy.
 Hub vp-s4-storage is present and creates buckets via s4Role.buckets.
 No ODF StorageSystem, MirrorPeer, or odf-dr application.
 The regional-dr application runs with ramen.infrastructureEnabled: true. It creates DRClusters, a single 2m-novm DRPolicy (no 2m-vm), and upserts hub s3StoreProfiles with ensureBuckets: false. It does not deploy DRPC or VMs.
 The opp-policy application injects caCertificates on S3 profiles only.
-drpartner-minimal Same partner operators and plumbing as drpartner-s4, but without vp-s4-storage or Submariner (submariner.enabled: false in opp-policy).
+minimal Same partner operators and plumbing as drpartner-s4, but without vp-s4-storage or Submariner (submariner.enabled: false in opp-policy).
 The regional-dr application runs with both ramen.resourcesEnabled and ramen.infrastructureEnabled set to false. No DRPolicy, DRClusters, S3 profile work, or DRPC/VM workloads are deployed.
 `,url:"https://validatedpatterns.io/patterns/ramendr-starter-kit/getting-started/",breadcrumb:"/patterns/ramendr-starter-kit/getting-started/"},"https://validatedpatterns.io/patterns/retail/getting-started/":{title:"Getting Started",tags:[],content:` Deploying the retail pattern Prerequisites An OpenShift cluster
 To create an OpenShift cluster, go to the Red Hat Hybrid Cloud console.
@@ -2700,53 +2717,69 @@ Repository archived; docs kept for reference
 ✓
 `,url:"https://validatedpatterns.io/learn/about-pattern-tiers-types/",breadcrumb:"/learn/about-pattern-tiers-types/"},"https://validatedpatterns.io/patterns/rag-llm-gitops/deploying-different-db/":{title:"Deploying a different database",tags:[],content:`Deploying a different database This pattern supports several types of vector databases, EDB Postgres for Kubernetes, Elasticsearch, Redis, Microsoft SQL Server, and the cloud-deployed Azure SQL Server. By default the pattern will deploy EDB Postgres for Kubernetes as a vector database. To use a different vector database, change the global.db.type parameter to ELASTIC, MSSQL etc. in your local branch in values-global.yaml.
 global: pattern: rag-llm-gitops options: useCSV: false syncPolicy: Automatic installPlanApproval: Automatic # Possible values for RAG vector DB db.type: # REDIS -&gt; Redis (Local chart deploy) # EDB -&gt; PGVector (Local chart deploy) # ELASTIC -&gt; Elasticsearch (Local chart deploy) # MSSQL -&gt; MS SQL Server (Local chart deploy) # AZURESQL -&gt; Azure SQL (Pre-existing in Azure) db: index: docs type: EDB # Models used by the inference service (should be a HuggingFace model ID) model: vllm: ibm-granite/granite-3.3-8b-instruct embedding: sentence-transformers/all-mpnet-base-v2 storageClass: gp3-csi main: clusterGroupName: hub multiSourceConfig: enabled: true clusterGroupChartVersion: 0.9.* This is also where you are able to update both the LLM model served by the vLLM inference service as well as the embedding model used by the vector database.
-`,url:"https://validatedpatterns.io/patterns/rag-llm-gitops/deploying-different-db/",breadcrumb:"/patterns/rag-llm-gitops/deploying-different-db/"},"https://validatedpatterns.io/patterns/ramendr-starter-kit/connectivity/":{title:"Connectivity",tags:[],content:`Hub-to-managed connectivity Three install variants (main.variant in values-global.yaml):
+`,url:"https://validatedpatterns.io/patterns/rag-llm-gitops/deploying-different-db/",breadcrumb:"/patterns/rag-llm-gitops/deploying-different-db/"},"https://validatedpatterns.io/patterns/ramendr-starter-kit/connectivity/":{title:"Connectivity",tags:[],content:`Hub-to-managed connectivity Regional DR depends on reliable networking between the hub and the two managed clusters. The hub must resolve and reach each managed cluster API, and the install variant determines where S3 DR metadata lives, whether volume replication uses Submariner or partner array networking, and which ports you must allow.
+This page compares those paths by variant, then lists shared requirements and ports. For component schematics and TLS/CA handling, see Architecture.
+Install variants Set main.variant in values-global.yaml before install. The four variants differ mainly in S3 placement and replication:
 odf (default) — full OpenShift Data Foundation Regional DR; MCG S3 on managed clusters; Submariner required for Ceph RBD replication
+techdemo — same hub-to-managed connectivity as odf, plus Boutique, a Redis RHEL VM, a Windows desktop VM, and hub Ansible Automation Platform
 drpartner-s4 — partner CSI + hub S4; array-native volume replication; Submariner disabled (submariner.enabled: false in opp-policy)
-drpartner-minimal — partner CSI operators and Hive/BYOC plumbing only; no S4, DRClusters, or Submariner
+minimal — partner CSI operators and Hive/BYOC plumbing only; no S4, DRClusters, or Submariner
 Draw.io source with one tab per variant: hub-managed-connectivity.drawio.
-Variant comparison Concern odf drpartner-s4 drpartner-minimal S3 / DR metadata
+Variant comparison Concern odf techdemo drpartner-s4 minimal S3 / DR metadata
 MCG buckets on each managed cluster
+Same as odf
 Hub S4 buckets (vp-s4-storage)
 None
 Hub S3 reachability
 Hub → each managed MCG endpoint
+Same as odf
 Hub + managed → hub S4
 n/a
 Peer S3
 Managed ↔ managed object-bucket metadata
+Same as odf
 Not used
 Not used
 Volume replication
 OpenShift Data Foundation/Ceph over Submariner
+Same as odf
 VSA ↔ VSA (array-native)
 External / out of pattern
 Submariner
 Required for Regional-DR volumes
+Required
 Disabled by default
 Disabled
 DRClusters / DRPolicy
 MirrorPeer / MCO / regionaldr
+Same as odf
 regionaldr (infrastructureEnabled)
 None
-DRPC / VMs
+DRPC / VMs / demo apps
 Yes (regionaldr resources)
+Yes + Boutique, Redis VM, Windows VM
 No (resourcesEnabled: false)
 No
 RHACM + DNS
 Required
 Required
 Required
+Required
 odf Red Hat Advanced Cluster Management (RHACM) needs DNS resolvability of managed cluster APIs. S3 metadata buckets (MCG) live on each managed cluster — hub and peers both reach those endpoints. Submariner is required for OpenShift Data Foundation RBD cross-site replication.
 Figure 1. odf connectivity draw.io source: hub-managed-connectivity.drawio (odf tab).
-Managed MCG S3 detail flowchart LR Hub[&#34;Ramen Hub Operator&#34;] --&gt; MCG1[&#34;Primary MCG S3&#34;] Hub --&gt; MCG2[&#34;Secondary MCG S3&#34;] MCG1 ---|&#34;Peer metadata&#34;| MCG2 drpartner-s4 Red Hat Advanced Cluster Management (RHACM) needs DNS resolvability of managed cluster APIs. S3 metadata lives on hub S4 (vp-s4-storage). Volume DR is array-native (VSA ↔ VSA). The regional-dr application creates hub DRClusters and a 2m-novm DRPolicy only — no DRPC or VMs. Submariner is not deployed (values-opp-policy.yaml sets submariner.enabled: false).
-Figure 2. drpartner-s4 connectivity PNG from draw.io: hub-managed-connectivity-drpartner-s4.png. SVG source: drpartner-s4-connectivity.svg. draw.io source: hub-managed-connectivity.drawio (drpartner-s4 tab).
+Managed MCG S3 detail flowchart LR Hub[&#34;Ramen Hub Operator&#34;] --&gt; MCG1[&#34;Primary MCG S3&#34;] Hub --&gt; MCG2[&#34;Secondary MCG S3&#34;] MCG1 ---|&#34;Peer metadata&#34;| MCG2 techdemo Hub-to-managed connectivity matches odf: DNS-resolvable managed APIs, MCG S3 on each managed cluster, and Submariner required for OpenShift Data Foundation RBD replication. Demo additions do not change the Regional DR network paths:
+Boutique on spokes uses Redis at rhel9-redis-001.gitops-vms.svc (in-cluster service to the Redis VM)
+Windows desktop VM uses RDP/SSH ports published by the VM service
+Hub Ansible Automation Platform talks to managed clusters over the same API paths as RHACM
+Figure 2. techdemo connectivity PNG from draw.io: hub-managed-connectivity-techdemo.png. SVG source: techdemo-connectivity.svg. draw.io source: hub-managed-connectivity.drawio (techdemo tab).
+drpartner-s4 Red Hat Advanced Cluster Management (RHACM) needs DNS resolvability of managed cluster APIs. S3 metadata lives on hub S4 (vp-s4-storage). Volume DR is array-native (VSA ↔ VSA). The regional-dr application creates hub DRClusters and a 2m-novm DRPolicy only — no DRPC or VMs. Submariner is not deployed (values-opp-policy.yaml sets submariner.enabled: false).
+Figure 3. drpartner-s4 connectivity PNG from draw.io: hub-managed-connectivity-drpartner-s4.png. SVG source: drpartner-s4-connectivity.svg. draw.io source: hub-managed-connectivity.drawio (drpartner-s4 tab).
 Hub S4 detail flowchart LR Ramen[&#34;Ramen Hub Operator&#34;] --&gt; S4[&#34;Hub S4 buckets&#34;] P[&#34;Primary DR operator&#34;] --&gt; S4 S[&#34;Secondary DR operator&#34;] --&gt; S4 No managed ↔ managed S3 and no Submariner in drpartner-s4.
-drpartner-minimal Red Hat Advanced Cluster Management (RHACM) needs DNS resolvability of managed cluster APIs. The pattern deploys partner operators (MCO/Ramen, OpenShift Virtualization, OADP) and Hive/BYOC plumbing only — no vp-s4-storage, no DRClusters, no s3StoreProfiles, and no Submariner. Volume DR and S3 metadata are outside this pattern.
-Figure 3. drpartner-minimal connectivity PNG from draw.io: hub-managed-connectivity-drpartner-minimal.png. SVG source: drpartner-minimal-connectivity.svg. draw.io source: hub-managed-connectivity.drawio (drpartner-minimal tab).
+minimal Red Hat Advanced Cluster Management (RHACM) needs DNS resolvability of managed cluster APIs. The pattern deploys partner operators (MCO/Ramen, OpenShift Virtualization, OADP) and Hive/BYOC plumbing only — no vp-s4-storage, no DRClusters, no s3StoreProfiles, and no Submariner. Volume DR and S3 metadata are outside this pattern.
+Figure 4. minimal connectivity PNG from draw.io: hub-managed-connectivity-minimal.png. SVG source: minimal-connectivity.svg. draw.io source: hub-managed-connectivity.drawio (minimal tab).
 Shared requirements RHACM + DNS — Hub must resolve each managed cluster API hostname, then connect over HTTPS 443 / kube API 6443.
-TLS / CA trust — Trust custom certs for S4 (drpartner-s4) or MCG endpoints (odf) via opp-policy s3CaInjector where S3 is used.
-Globalnet — For odf, enable if managed cluster/service CIDRs overlap.
+TLS / CA trust — Trust custom certs for S4 (drpartner-s4) or MCG endpoints (odf, techdemo) via opp-policy s3CaInjector where S3 is used.
+Globalnet — For odf and techdemo, enable if managed cluster/service CIDRs overlap.
 Ports Path When Protocol / ports Hub DNS → managed API
 All variants
 DNS UDP/TCP 53
@@ -2757,35 +2790,47 @@ Clients → hub S4
 drpartner-s4
 HTTPS 443
 Hub / peers → managed MCG
-odf
+odf, techdemo
 HTTPS 443
+Boutique → Redis VM
+techdemo
+TCP 6379 (in-cluster service)
+Clients → Windows VM
+techdemo
+TCP 22 (SSH); TCP 389 (RDP as published)
 Cluster ↔ local VSA
-drpartner-s4, drpartner-minimal
+drpartner-s4, minimal
 Vendor CSI / iSCSI / NVMe / mgmt
 VSA ↔ VSA replication
-drpartner-s4, drpartner-minimal
+drpartner-s4, minimal
 Vendor replication ports
 Submariner
-odf only
+odf, techdemo
 UDP 4500 / 4800 / 4490
 Related diagrams Artifact PNG draw.io / other Full component schematic (odf)
 ramendr-architecture-odf.png
 ramendr-architecture-odf.drawio
+Full component schematic (techdemo)
+ramendr-architecture-techdemo.png
+ramendr-architecture-techdemo.drawio
 Full component schematic (drpartner-s4)
 ramendr-architecture-drpartner-s4.png
 ramendr-architecture-drpartner-s4.drawio
-Full component schematic (drpartner-minimal)
-ramendr-architecture-drpartner-minimal.png
-ramendr-architecture-drpartner-minimal.drawio
+Full component schematic (minimal)
+ramendr-architecture-minimal.png
+ramendr-architecture-minimal.drawio
 Connectivity overview (odf)
 hub-managed-connectivity-odf.png
 hub-managed-connectivity.drawio
+Connectivity overview (techdemo)
+hub-managed-connectivity-techdemo.png
+techdemo-connectivity.svg
 Connectivity overview (drpartner-s4)
 hub-managed-connectivity-drpartner-s4.png
 drpartner-s4-connectivity.svg
-Connectivity overview (drpartner-minimal)
-hub-managed-connectivity-drpartner-minimal.png
-drpartner-minimal-connectivity.svg
+Connectivity overview (minimal)
+hub-managed-connectivity-minimal.png
+minimal-connectivity.svg
 See also Architecture for TLS/CA handling and full schematic context.
 `,url:"https://validatedpatterns.io/patterns/ramendr-starter-kit/connectivity/",breadcrumb:"/patterns/ramendr-starter-kit/connectivity/"},"https://validatedpatterns.io/learn/quickstart/":{title:"Patterns quick start",tags:[],content:` Patterns quick start overview This quickstart helps you get up and running with Validated Patterns — whether you are creating a new pattern or deploying an existing one.
 Create a new pattern — Use patternizer to bootstrap a Git repository into a ready-to-use Validated Pattern with all required scaffolding.
@@ -3660,19 +3705,18 @@ Specifics of the Ansible content for this pattern can be seen here.
 More details of the specifics of how AAP is configured are available here.
 `,url:"https://validatedpatterns.io/patterns/ansible-edge-gitops/installation-details/",breadcrumb:"/patterns/ansible-edge-gitops/installation-details/"},"https://validatedpatterns.io/patterns/ramendr-starter-kit/installation-details/":{title:"Installation Details",tags:[],content:` Installation steps The pattern executes the following steps on the cluster. Hub and spoke chart values differ by install variant; see Variant installation differences.
 Apply Subscriptions and Applications to the hub cluster.
-Install Red Hat Advanced Cluster Management (RHACM), OpenShift Data Foundation, and the OpenShift Data Foundation Multicluster Orchestrator on the hub cluster for the odf variant. Partner variants install Red Hat Advanced Cluster Management (RHACM), Multicluster Orchestrator (Ramen), OpenShift Virtualization, and OADP without ODF StorageSystem or MirrorPeer.
-Build managed clusters (ocp-primary and ocp-secondary) with Hive.
-The managed clusters have identical subscription and application configuration, so they are both in the resilient cluster group.
-The opp-policy application is responsible for copying CA certificates to the following places:
+Install Red Hat Advanced Cluster Management (RHACM), OpenShift Data Foundation, and the OpenShift Data Foundation Multicluster Orchestrator on the hub cluster for the odf and techdemo variants. The techdemo variant also installs Ansible Automation Platform. Partner variants install Red Hat Advanced Cluster Management (RHACM), Multicluster Orchestrator (Ramen), OpenShift Virtualization, and OADP without ODF StorageSystem or MirrorPeer.
+Build managed clusters (ocp-primary and ocp-secondary) with Hive. The managed clusters have identical subscription and application configuration, so they are both in the resilient cluster group.
+The opp-policy application is responsible for the following actions related to CA certificates:
 Creating a cluster-proxy-ca-bundle ConfigMap in the openshift-config namespace.
 Assigning this ConfigMap to the proxy cluster resource.
 Adding the certificate material to the ramen-dr-cluster-operator config in openshift-dr-system.
 The regional-dr application is responsible for:
-Ensuring ODF is set up properly (odf variant).
-Installing Submariner add-ons on managed clusters (odf variant; disabled for partner variants).
-Creating DRPolicy, MirrorPeer, DRPC, and Placement objects for RamenDR (odf variant).
+Ensuring ODF is set up properly (odf and techdemo variants).
+Installing Submariner add-ons on managed clusters (odf and techdemo variants; disabled for partner variants).
+Creating DRPolicy, MirrorPeer, DRPC, and Placement objects for RamenDR (odf and techdemo variants).
 Creating DRClusters and hub s3StoreProfiles without DRPC or VMs (drpartner-s4 variant).
-Installing the VM workload on the primary cluster (odf variant).
+Installing the VM workload on the primary cluster (odf variant: default RHEL VMs; techdemo variant: Redis RHEL VM, Windows desktop VM, and Boutique).
 Disabling sync on the regional-dr application after settlement to prevent potential conflicts later.
 Variant installation differences The pattern uses the clustergroup/RHACM variants/ folder layout. When variants/ is present, the patterns-operator sets global.vpNewFolderDir=true. Spoke configuration nests under each variant as variants/&lt;variant&gt;/values-&lt;managedClusterGroup.name&gt;.yaml.
 Cluster provisioning (BYOC vs Hive) By default, the pattern expects existing regional DR clusters with references to their kubeconfigs in your secrets file. If instead you prefer to let the pattern provision the two spoke clusters ocp-primary and ocp-secondary on AWS through Red Hat Advanced Cluster Management (RHACM) for you, set byoc: false in overrides/values-cluster-names.yaml See Using bring your own cluster (BYOC) for requirements and configuration steps.
@@ -3682,38 +3726,50 @@ You provision and register clusters; pattern validates kubeconfigs before instal
 Hive
 ./pattern.sh make install
 Hive creates and registers ocp-primary and ocp-secondary
-Variant component differences Component odf drpartner-s4 drpartner-minimal Hub DRClusters
+Variant component differences Component odf techdemo drpartner-s4 minimal Hub DRClusters
 MirrorPeer / Multicluster Orchestrator
+same as odf
 regional-dr (ramen.infrastructureEnabled)
 none
 Hub s3StoreProfiles
 MirrorPeer / Multicluster Orchestrator
+same as odf
 regional-dr upsert (ensureBuckets: false)
 none
 S3 buckets
+ODF
 ODF
 vp-s4-storage (s4Role.buckets)
 none
 CA on profiles
 opp-policy s3CaInjector
 opp-policy s3CaInjector
+opp-policy s3CaInjector
 n/a
 Submariner
+enabled
 enabled
 disabled
 disabled
 DRPolicy / DRPC / VMs
 2m-vm DRPolicy, DRPC, VMs
+2m-vm DRPolicy, DRPC, Redis + Windows VMs, Boutique
 2m-novm only; no DRPC or VMs
 none
+Ansible Automation Platform / Boutique
+no
+AAP + aap-config + Boutique
+no
+no
 odf-dr application
+yes
 yes
 no
 no
-Variant layout values-global.yaml variants/ odf/ values-odf.yaml values-resilient.yaml # full ODF spoke BOM drpartner-s4/ values-drpartner-s4.yaml values-resilient.yaml # partner spoke BOM (no ODF) values-regional-dr.yaml # infrastructureEnabled: DRClusters + 2m-novm only + hub s3StoreProfiles values-console-plugins-*.yaml drpartner-minimal/ values-drpartner-minimal.yaml # no vp-s4-storage values-resilient.yaml values-regional-dr.yaml # resourcesEnabled + infrastructureEnabled false values-opp-policy.yaml # submariner.enabled: false values-console-plugins-*.yaml overrides/ # shared hub/spoke chart overrides Set the variant in values-global.yaml:
+Variant layout values-global.yaml variants/ odf/ values-odf.yaml values-resilient.yaml # full ODF spoke BOM techdemo/ values-techdemo.yaml # ODF hub BOM + AAP + aap-config values-resilient.yaml # ODF spoke BOM + Boutique namespace values-egv-dr.yaml # Redis VM, Windows VM, Boutique overrides values-aap-config-rdr.yaml values-console-plugins-*.yaml drpartner-s4/ values-drpartner-s4.yaml values-resilient.yaml # partner spoke BOM (no ODF) values-regional-dr.yaml # infrastructureEnabled: DRClusters + 2m-novm only + hub s3StoreProfiles values-console-plugins-*.yaml minimal/ values-minimal.yaml # no vp-s4-storage values-resilient.yaml values-regional-dr.yaml # resourcesEnabled + infrastructureEnabled false values-opp-policy.yaml # submariner.enabled: false values-console-plugins-*.yaml overrides/ # shared hub/spoke chart overrides Set the variant in values-global.yaml:
 main: variant: drpartner-s4 Chart overrides live in the pattern repository. For TLS/CA roles and certificate chart references, see TLS and CA on the Architecture page.
 Pattern scripts scripts/cleanup-gitops-vms-non-primary.sh
-Designed to be run when you need to manually clean up resources from a &#34;failed&#34; cluster. Intended to be run with the kubeconfig from the hub cluster; it will determine where to delete resources based on the current DRPC state. Applies to the odf variant.
+Designed to be run when you need to manually clean up resources from a &#34;failed&#34; cluster. Intended to be run with the kubeconfig from the hub cluster; it will determine where to delete resources based on the current DRPC state. Applies to the odf and techdemo variants.
 scripts/download-kubeconfigs.sh
 Downloads and extracts the kubeconfigs for the managed clusters to the current directory. Useful when you need to check something or do something on one of the managed clusters.
 charts/hub/opp/scripts/argocd-health-monitor.sh
@@ -3727,7 +3783,7 @@ Ensures that ODF is fully ready to be configured for Disaster Recovery. In parti
 charts/hub/rdr/scripts/submariner-prerequisites-check.sh
 Ensures that Submariner is running properly and operational on both clusters. This is required for ODF PVC replication to work.
 charts/hub/rdr/scripts/edge-gitops-vms-deploy.sh
-Deploys the VM workload to the primary cluster. It uses the Validated Patterns Helm chart but is not an ArgoCD application to avoid starting up resources on clusters where you do not want them running. Thus it runs from the hub cluster. Applies to the odf variant.
+Deploys the VM workload to the primary cluster. It uses the Validated Patterns Helm chart but is not an ArgoCD application to avoid starting up resources on clusters where you do not want them running. Thus it runs from the hub cluster. Applies to the odf and techdemo variants (techdemo uses variants/techdemo/values-egv-dr.yaml).
 charts/hub/rdr/scripts/drpc-health-check-argocd-sync-disable.sh
 Disables sync on the regional-dr application to prevent ArgoCD from changing resources during settlement.
 charts/hub/rdr/scripts/submariner-sg-tag.sh
@@ -4743,7 +4799,7 @@ Certified Cloud Providers 4.9 4.10 Amazon Web Services Tested The pattern is ada
 General OpenShift Minimum Requirements OpenShift 4 has the following minimum requirements for sizing of nodes:
 Minimum 4 vCPU (additional are strongly recommended). Minimum 16 GB RAM (additional memory is strongly recommended, especially if etcd is colocated on Control Planes). Minimum 40 GB hard disk space for the file system containing /var/. Minimum 1 GB hard disk space for the file system containing /usr/local/bin/. There is one application that comprises the Ansible Edge GitOps pattern. In addition, the Ansible Edge GitOps pattern also includes the Advanced Cluster Management (ACM) supporting operator that is installed by OpenShift GitOps using ArgoCD.
 Ansible Edge GitOps Pattern Components Here&rsquo;s an inventory of what gets deployed by the Ansible Edge GitOps pattern on the Datacenter/Hub OpenShift cluster:
-Name Kind Namespace Description Ansible Edge GitOps-hub Application Ansible Edge GitOps-hub Hub GitOps management Red Hat OpenShift GitOps Operator openshift-operators OpenShift GitOps Red Hat Ansible Automation Platform Operator ansible-automation-platform Ansible Automation Red Hat OpenShift Data Foundations Operator openshift-storage OpenShift Storage solution Red Hat OpenShift Virtualization Operator openshift-cnv Virtualization software to run VMs Edge GitOps VMs VMs edge-gitops-vms Simulated Edge environment with VMs to manage Hashicorp Vault Operator vault Secrets Storage External Secrets Operator (ESO) Operator golang-external-secrets Abstraction for secrets storage Veeam Kasten Operator kasten-io Kubernetes Data Protection Ansible Edge GitOps Pattern OpenShift Datacenter HUB Cluster Size The Ansible Edge GitOps pattern has been tested with a defined set of specifically tested configurations that represent the most common combinations that Red Hat OpenShift Container Platform (OCP) customers are using or deploying for the x86_64 architecture.
+Name Kind Namespace Description Ansible Edge GitOps-hub Application Ansible Edge GitOps-hub Hub GitOps management Red Hat OpenShift GitOps Operator openshift-operators OpenShift GitOps Red Hat Ansible Automation Platform Operator ansible-automation-platform Ansible Automation Red Hat OpenShift Data Foundation Operator openshift-storage OpenShift Storage solution Red Hat OpenShift Virtualization Operator openshift-cnv Virtualization software to run VMs Edge GitOps VMs VMs edge-gitops-vms Simulated Edge environment with VMs to manage Hashicorp Vault Operator vault Secrets Storage External Secrets Operator (ESO) Operator golang-external-secrets Abstraction for secrets storage Veeam Kasten Operator kasten-io Kubernetes Data Protection Ansible Edge GitOps Pattern OpenShift Datacenter HUB Cluster Size The Ansible Edge GitOps pattern has been tested with a defined set of specifically tested configurations that represent the most common combinations that Red Hat OpenShift Container Platform (OCP) customers are using or deploying for the x86_64 architecture.
 The Hub OpenShift Cluster is made up of the following on the AWS deployment tested:
 Node Type Number of nodes Cloud Provider Instance Type Control Plane 3 Amazon Web Services m5.xlarge Worker 3 Amazon Web Services m5.4xlarge Worker 1 Amazon Web Services c5n.metal The metal node is added to the cluster by the installation process after initial provisioning. The pattern on the hub requires OpenShift Data Fabric to support Virtual Machine storage and is a minimum size for a Hub cluster. In the next few sections we take some snapshots of the cluster utilization while the Ansible Edge GitOps pattern is running. Keep in mind that resources will have to be added as more developers are working building their applications.
 Datacenter Cluster utilization Below is a snapshot of the OpenShift cluster utilization while running the Ansible Edge GitOps pattern:
@@ -8857,35 +8913,39 @@ Special Thanks This pattern was an especially challenging one to design and comp
 The authors of the original regional-resiliency-pattern, which provided the foundation for the ODF and RamenDR components, and building the managed clusters via Hive
 Aswin Suryanarayanan, who helped immensely with some late challenges with Submariner
 Annette Clewett, without whom this pattern would not exist. Annette took the time to thoroughly explain all of RamenDR’s dependencies and how to orchestrate them all correctly.
-`,url:"https://validatedpatterns.io/blog/2025-11-17-introducing-ramendr-starter-kit/",breadcrumb:"/blog/2025-11-17-introducing-ramendr-starter-kit/"},"https://validatedpatterns.io/patterns/ramendr-starter-kit/":{title:"RamenDR Starter Kit",tags:[],content:` RamenDR Regional Disaster Recovery with Virtualization Starter Kit This pattern sets up three clusters as recommended for OpenShift Data Foundations Regional Disaster Recovery as documented here.
-Of additional interest is that the workload that it sets up protection for and can failover involves running virtual machines.
+`,url:"https://validatedpatterns.io/blog/2025-11-17-introducing-ramendr-starter-kit/",breadcrumb:"/blog/2025-11-17-introducing-ramendr-starter-kit/"},"https://validatedpatterns.io/patterns/ramendr-starter-kit/":{title:"RamenDR Starter Kit",tags:[],content:` RamenDR Regional Disaster Recovery with Virtualization Starter Kit This pattern sets up three clusters as recommended for OpenShift Data Foundation Regional Disaster Recovery as documented here.
+This pattern is particularly useful for the protection and safe fail-over process that it can provide for virtual machine workloads.
 The setup process is relatively intricate; the goal of this pattern is to handle all the intricate parts and present a functional DR-capable starting point for Virtual Machine workloads. In particular this pattern takes care to sequence installations and validate pre-requisites for all of the core components of the Disaster Recovery system.
-You might fork the repository to customize chart values (for example aws.region in charts/hub/rdr/values.yaml) or to select a non-default install variant. The Getting started page describes variant selection, BYOC, required secrets, and verification steps.
-Install variants The pattern ships three install variants under variants/ in the repository. Set main.variant in values-global.yaml before install. The default is odf.
+You might fork the repository to customize chart values (for example aws.region in overrides/values-cluster-names.yaml) or to select a non-default install variant. The Getting started page describes variant selection, BYOC, required secrets, and verification steps.
+Install variants The pattern ships four install variants under variants/ in the repository. Set main.variant in values-global.yaml before install. The default is odf.
 Variant main.variant Purpose odf
 odf (default)
 Full OpenShift Data Foundation Regional DR with OpenShift Virtualization workloads, MirrorPeer, and failover-capable VMs
+techdemo
+techdemo
+Full OpenShift Data Foundation Regional DR with OpenShift Virtualization, plus Ansible Automation Platform (AAP) config-as-code. Deploys the Boutique demo workload on spoke clusters, backed by a Redis RHEL VM, and a Windows Server 2022 desktop VM
 drpartner-s4
 drpartner-s4
 Partner CSI foundation with hub S4 object storage: OADP, OpenShift Virtualization, Ramen/Multicluster Orchestrator; infrastructure DRClusters and a 2m-novm DRPolicy without DRPC or VMs; Submariner disabled
-drpartner-minimal
-drpartner-minimal
+minimal
+minimal
 Partner CSI foundation without S4, Submariner, or DRCluster sync/validation: OADP, OpenShift Virtualization, and Ramen/Multicluster Orchestrator only (Hive or BYOC bring-up)
 Spoke configuration files nest under each variant as variants/&lt;variant&gt;/values-&lt;managedClusterGroup.name&gt;.yaml. See Installation details for what each variant deploys on the hub and managed clusters. For component schematics, connectivity paths, and TLS/CA handling, see Architecture and Connectivity.
 Background It would be ideal if all applications in the world understood availability concepts natively and had their own integrated regional failover strategies. However, many workloads do not, and users who need regional disaster recovery capabilities need to solve this problem for the applications that cannot solve it for themselves.
 This pattern uses OpenShift Virtualization (the productization of Kubevirt) to simulate the Edge environment for VMs.
 Solution elements Red Hat Technologies Red Hat OpenShift Container Platform (Kubernetes)
 Red Hat Advanced Cluster Management (RHACM)
-Red Hat OpenShift Data Foundations (ODF, including Multicluster Orchestrator)
-Submariner (VPN)
+Red Hat OpenShift Data Foundation (ODF, including Multicluster Orchestrator)
+Submariner (Cluster Networking)
 Red Hat OpenShift GitOps (ArgoCD)
 OpenShift Virtualization (Kubevirt)
 Red Hat Enterprise Linux 9 (on the VMs)
-Other technologies this pattern Uses HashiCorp Vault (Community Edition)
+Red Hat Ansible Automation Platform (techdemo variant)
+Other technologies this pattern uses HashiCorp Vault (Community Edition)
 External Secrets Operator (Community Edition)
-Architecture overview The default odf variant deploys a three-cluster Regional DR layout with OpenShift Data Foundation, Submariner, DRPC-protected VMs, and failover workflows documented in Getting started.
+Architecture overview The default odf variant deploys a three-cluster Regional DR layout with OpenShift Data Foundation, Submariner, DRPC-protected VMs, and failover workflows documented in Getting started. The techdemo variant uses the same Regional DR foundation and adds Ansible Automation Platform, Boutique, a Redis RHEL VM, and a Windows desktop VM.
 Figure 1. RamenDR Starter Kit architecture (odf) draw.io source: ramendr-architecture-odf.drawio
-Partner variants use different S3 and replication models. See Architecture for per-variant schematics and draw.io sources, and Connectivity for hub-to-managed network paths and ports.
+Partner variants (drpartner-s4, minimal) use different S3 and replication models. See Architecture for per-variant schematics and draw.io sources, and Connectivity for hub-to-managed network paths and ports.
 Next steps Architecture — Component schematics, TLS/CA, draw.io sources
 Connectivity — Hub-to-managed connectivity by variant
 Getting started — Prerequisites, variant selection, BYOC, and deployment
