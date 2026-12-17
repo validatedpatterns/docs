@@ -328,7 +328,19 @@ function stringForKey(key) {
     return 'Multicloud GitOps (Standalone cluster)'
   }
   if (key == 'ragllm') {
-    return 'RAG-LLM'
+    return 'RAG LLM GitOps'
+  }
+  if (key == 'rag-llm-gitops') {
+    return 'RAG LLM GitOps'
+  }
+  if (key == 'rag-quickstart') {
+    return 'RAG Quickstart'
+  }
+  if (key == 'maas-quickstart') {
+    return 'MaaS Quickstart'
+  }
+  if (key == 'secure-agent-workspace') {
+    return 'Secure Agent Workspace'
   }
   if (key == 'travelops') {
     return 'TravelOps'
