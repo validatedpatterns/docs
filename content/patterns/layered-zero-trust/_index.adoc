@@ -1,7 +1,7 @@
 ---
 title: Layered Zero Trust
 date: 2025-09-12
-tier: tested
+tier: maintained
 summary: The Layered Zero Trust Validated Pattern deploys a complete Zero Trust security architecture on Red Hat OpenShift — automatically, via GitOps.
 rh_products:
 - Red Hat OpenShift Container Platform
@@ -78,6 +78,16 @@ The ZTVP uses a layered architecture:
 image::layered-zero-trust/layered-zero-trust-architecture-diagram.png[Layered Zero Trust architecture diagram]
 
 For a full technical breakdown, see the link:/patterns/layered-zero-trust/lzt-architecture/[Architecture] page.
+
+[id="support_lzt-index"]
+== Support
+
+For help with documented core and optional capabilities across all pattern layers, see the link:https://github.com/validatedpatterns/layered-zero-trust/blob/main/SUPPORT.md[Layered Zero Trust support policy].
+The policy defines responsibilities, product and demonstration support boundaries, validation coverage, response expectations, and private security reporting channels.
+
+The pattern maintainers provide best-effort assistance with deployment automation, integrations, and demonstrations.
+Individual products retain their vendor support terms and subscription requirements.
+For validated component combinations, see the link:https://github.com/validatedpatterns/layered-zero-trust/blob/main/docs/support-matrix.md[support matrix].
 
 [id="next-steps_lzt-index"]
 == Next steps
