@@ -1,7 +1,7 @@
 ---
 title: Layered Zero Trust
 date: 2025-09-12
-tier: tested
+tier: maintained
 summary: The Layered Zero Trust Validated Pattern deploys a complete Zero Trust security architecture on Red Hat OpenShift — automatically, via GitOps.
 rh_products:
 - Red Hat OpenShift Container Platform
