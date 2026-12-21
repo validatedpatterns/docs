@@ -1,8 +1,8 @@
 ---
 date: 2026-12-11
 title: "Measure your LLM server on your own GPU: introducing the vLLM Ray Inference Server pattern"
-summary: A new sandbox pattern deploys a large language model server on OpenShift, with a notebook that measures it on your own GPU and an optional comparison that tells a real change from run-to-run noise.
-author: Ben Leff, Eugo
+summary: A new sandbox pattern deploys vLLM with Ray Serve LLM on OpenShift, measures it on your own GPU, and optionally tells a real change from run-to-run noise.
+author: Benjamin W. Leff, Eugo
 blog_tags:
 - patterns
 - announce
@@ -23,7 +23,7 @@ keywords:
 
 The link:/patterns/vllm-ray-inference-server/[vLLM Ray Inference Server pattern] is now in the sandbox tier of Validated Patterns. It answers a question that every team that serves a large language model (LLM) keeps asking: is this server fast enough on your GPU, and does a change make it faster or slower?
 
-link:https://eugo.io[Eugo] maintains the pattern as community content. Red Hat does not produce, support, or validate it.
+link:https://eugo.io[Eugo] maintains the pattern as community content.
 
 == What the pattern deploys
 
@@ -55,7 +55,7 @@ The pattern is a reference point for what open source vLLM and Ray do on your ow
 
 == Partner results: Eugo
 
-Eugo is the Performance Cloud for AI, agents, scientific discovery, and enterprise data: it compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern itself installs stock packages only. We built this pattern so that anyone can check a speed claim, ours included, on their own GPU with the same method.
+link:https://eugo.io[Eugo] is building the Performance Cloud, making high-performance computing the default for AI, agents, scientific discovery, and enterprise data. It compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern itself installs stock packages only. We built this pattern so that anyone can check a speed claim, ours included, on their own GPU with the same method.
 
 Eugo timed how long each server took to start and stream its first token, in Docker containers on one NVIDIA workstation, not on OpenShift. As shipped, the median start of the upstream `vllm/vllm-openai` v0.33.0 image took 3.6 times as long as that of Eugo's next release build in one comparison, and 4.5 times as long in another. For the settings and the other runs, see link:/patterns/vllm-ray-inference-server/partner-results/[Partner results: Eugo].
 
