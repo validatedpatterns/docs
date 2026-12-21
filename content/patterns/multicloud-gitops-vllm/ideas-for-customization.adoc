@@ -1,0 +1,158 @@
+---
+title: Ideas for customization
+weight: 40
+aliases: /multicloud-gitops-vllm/ideas-for-customization/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="ideas-for-customization-mcg-vllm"]
+== Ideas for customizing the {mcg-vllm-pattern}
+
+By default, each managed cluster in `group-one` on Google Cloud, {Azure}, or {AWS} gets one GPU node. One server pod on that node serves one small model. You can change the following:
+
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#changing-the-model-mcg-vllm[Serve a different model].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#azure-spot-mcg-vllm[Run the Azure GPU node as a Spot virtual machine].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#own-gpu-nodes-mcg-vllm[Use your own GPU nodes on a cloud].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#reuse-gpu-operators-mcg-vllm[Reuse the GPU Operators of your managed clusters].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#adding-applications-mcg-vllm[Add your own application to every managed cluster].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#private-fork-mcg-vllm[Install from a private fork].
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#prebuilt-image-mcg-vllm[Run a prebuilt server image].
+
+Make each change in your fork, and commit and push it. {rh-gitops} on the hub and on every managed cluster deploys the content of your fork on GitHub, not the files on your workstation.
+
+[id="changing-the-model-mcg-vllm"]
+=== Serving a different model
+
+The default model, `Qwen/Qwen2.5-0.5B-Instruct`, is a small model. To serve the model that you plan to use, change the model in the `values-global.yaml` file. Every managed cluster in the group reads the model from that file, so the change applies to all of them.
+
+The model must fit in the memory of the smallest GPU in the group. The NVIDIA T4 GPU on Azure has 16 GB, and the NVIDIA L4 GPU has 24 GB. The engine settings, such as `gpu_memory_utilization` and `max_model_len`, are in `server.engineKwargs` in the `charts/all/ray-serve-llm/values.yaml` file.
+
+.Procedure
+
+. In the `values-global.yaml` file, change the following values:
+** Set `global.model.id` to the model name that clients send in the `model` field.
+** Set `global.model.source` to the Hugging Face repository ID of the model.
+** Set `global.model.revision` to the Hugging Face commit of the new model, or to an empty value for its latest version. Do not keep the commit of the old model.
+. If the model is gated, add your Hugging Face token to the `hftoken` field of your secrets file, and load it on the hub:
++
+[source,terminal]
+----
+$ ./pattern.sh make load-secrets
+----
+. Commit and push the change. Argo CD on every managed cluster syncs the new values.
+
+Only the default model has run with this pattern. Changing the model of a running installation and a gated model have not been tested.
+
+[id="azure-spot-mcg-vllm"]
+=== Running the Azure GPU node as a Spot virtual machine
+
+If your Azure subscription has no quota for the T4 instance family, you can run the GPU node as a Spot virtual machine instead. A Spot virtual machine uses the Spot vCPU quota of the region, and Azure can evict it at any time.
+
+.Procedure
+
+. Set `spot: true` under `Azure` in the `ansible/vars/gpu-machineset.yaml` file.
+. Before you import the managed clusters on Azure, commit and push the change.
+. If the job already created a GPU machine on a managed cluster, delete that machine, so that the machine set creates a Spot machine:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc delete machine __<machine_name>__ -n openshift-machine-api
+----
+
+The setting applies only to machines that are created after the change. To return to regular virtual machines, set `spot: false`, push the change, and delete the GPU machine set on each managed cluster on Azure. The job then creates a regular machine set on its next run.
+
+The Spot setting ran on three managed clusters on Azure, on December 18, 20, and 21, 2026, where the subscription had no quota for the T4 instance family. Each time, the setting was in the repository before the cluster joined, so the first GPU machine was a Spot machine. Azure did not evict the virtual machine during the checks.
+
+The maintainers have not tested an eviction and the machine that replaces it, replacing an existing regular machine, or the return to regular virtual machines.
+
+[id="own-gpu-nodes-mcg-vllm"]
+=== Using your own GPU nodes on a cloud
+
+If your managed clusters on a cloud already have GPU nodes, turn off the GPU machine set job for that cloud, so that the pattern does not add a second, billable one. If the job cannot run on your clusters, turn off the job too. For example, the framework job does not support AWS clusters that were installed into existing subnets.
+
+.Procedure
+
+. Before you import the managed clusters of that cloud, delete the value file of the cloud, which is `variants/hub/values-GCP-group-one.yaml`, `variants/hub/values-Azure-group-one.yaml`, or `variants/hub/values-AWS-group-one.yaml`.
+. Commit and push the change.
+. On each managed cluster of that cloud, add an `x86_64` GPU node yourself. The server pod runs only on a node with the `nvidia.com/gpu.present=true` label, which the GPU Operators set on GPU nodes. The pod tolerates a taint with the `nvidia.com/gpu` key.
+
+Managed clusters on platforms other than Google Cloud, Azure, and AWS get no GPU machine set, so add their GPU nodes the same way.
+
+A fork without the Google Cloud file has passed only the offline render tests of the pattern. It has not run on a cluster.
+
+[id="reuse-gpu-operators-mcg-vllm"]
+=== Reusing the GPU Operators of your managed clusters
+
+If every managed cluster in the group already runs the {rh-nfd} and the NVIDIA GPU Operator, reuse those Operators. Without this change, the pattern adds its own subscriptions and settings for both Operators, which can conflict with the Operators that already run.
+
+.Procedure
+
+. In the `variants/hub/values-group-one.yaml` file, delete the three blocks that are marked `GPU operators`. They hold the namespaces, the subscriptions, and the `nfd-config` and `nvidia-gpu-config` applications.
+. Set `global.gpuOperators: reuse` in the `values-global.yaml` file.
+. Before you import the managed clusters, commit and push the change.
+
+The pattern then creates no `ClusterPolicy` object and does not change the cluster policy of a managed cluster. That cluster policy must offer the `nvidia.com/gpu` resource.
+
+The setting applies to every managed cluster in the group. For details, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#reuse-the-spokes-gpu-operators[Reuse the spokes' GPU operators] in the pattern README.
+
+A fork that reuses the GPU Operators has passed only the offline render tests of the pattern. It has not run on a cluster.
+
+[id="adding-applications-mcg-vllm"]
+=== Adding your own application to every managed cluster
+
+The pattern keeps the cluster groups of the {mcg-pattern}. You can deploy your own application next to the inference server on every managed cluster in the group, such as a client of the server API.
+
+.Procedure
+
+. Add the Helm chart of your application to a folder in your fork, such as `charts/all/__<app_name>__`.
+. In the `variants/hub/values-group-one.yaml` file, add the following entries, as the `ray-serve-llm` entries show:
+** A namespace for the application under `clusterGroup.namespaces`.
+** An Argo CD project under `clusterGroup.argoProjects`.
+** An application under `clusterGroup.applications`, with the `name`, `namespace`, `argoProject`, and `path` fields.
+. Commit and push the change. Argo CD on each managed cluster in the group deploys the application.
+
+If your application needs a GPU, its pods stay in the `Pending` state, because the server takes the one GPU of each managed cluster. To make room, remove the server, add GPU machines, or turn on GPU time-slicing in your fork. For each option, and for secrets and settings for each cloud, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#put-your-own-application-on-every-spoke[Put your own application on every spoke] in the pattern README.
+
+If your application is a client of the server on the same managed cluster, send its requests to `+http://ray-serve-llm.vllm-inference.svc:8000+`.
+
+These steps have not been run with an application of your own. The `config-demo` and `hello-world` applications of the {mcg-pattern} use the same entries, and they were synced and healthy on every tested managed cluster.
+
+[id="private-fork-mcg-vllm"]
+=== Installing from a private fork
+
+If your fork is private, the hub and every managed cluster need a read-only SSH deploy key to clone it. Add the key to your secrets file, and install the pattern with the following command, which hands the key to the hub:
+
+[source,terminal]
+----
+$ ./pattern.sh make TOKEN_SECRET=private-repo TOKEN_NAMESPACE=openshift-operators install
+----
+
+For the steps, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#installing-from-a-private-fork[Installing from a private fork] in the pattern README. With a private fork, the hub reports one policy as `NonCompliant`. For the cause, see link:/patterns/multicloud-gitops-vllm/troubleshooting/#troubleshooting-policy-noncompliant-mcg-vllm[Troubleshooting].
+
+Both test installations of the maintainers on December 18, 2026, used a private fork.
+
+[id="prebuilt-image-mcg-vllm"]
+=== Running a prebuilt server image
+
+By default, each managed cluster builds its own server image. When the hub installed the public repository in the maintainers' runs, each build finished 12 to 17 minutes after the cluster created it. From a private fork, where the build waits for the deploy key, it took 19.5 to 25 minutes.
+
+If you host a server image yourself, the managed clusters can skip the build and run your image instead. They then need no {ocp-registry} and no build node, but they must be able to pull your image. Pin the image by digest, so that every managed cluster runs the same image.
+
+.Procedure
+
+. Set `image.override` in the `charts/all/ray-serve-llm/values.yaml` file to your image, for example `__<registry>__/__<image>__@sha256:__<digest>__`.
+. Commit and push the change.
+
+With the override, the chart creates no `BuildConfig` object and no image stream. These steps have not been run, and no offline test of the pattern covers the override.
+
+[id="next-steps-mcg-vllm-customization"]
+== Next steps
+
+* link:/patterns/multicloud-gitops-vllm/getting-started/[Getting started]
+* link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing]
+* link:/patterns/multicloud-gitops-vllm/troubleshooting/[Troubleshooting]

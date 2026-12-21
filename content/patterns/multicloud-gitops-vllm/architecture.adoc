@@ -1,0 +1,124 @@
+---
+title: Architecture
+weight: 20
+aliases: /multicloud-gitops-vllm/architecture/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="architecture-details-mcg-vllm"]
+== How the {mcg-vllm-pattern} works
+
+The pattern keeps the setup of every GPU cluster in one Git repository, so that clusters on different clouds stay the same. You install the pattern on one hub cluster from your fork, and then import managed clusters with the `clusterGroup=group-one` label. Each managed cluster applies the GPU Operators, a GPU node, and the inference server from that fork. For the diagram and a summary of each component, see link:/patterns/multicloud-gitops-vllm/#architecture-mcg-vllm[Architecture] on the pattern overview page.
+
+[id="terms-mcg-vllm"]
+=== Terms used on this page
+
+Hub cluster:: The {ocp} cluster where you install the pattern. It runs {rh-rhacm-first}, {hashicorp-vault}, and {rh-gitops}, and it needs no GPU.
+
+Managed cluster:: An {ocp} cluster that the hub manages through {rh-rhacm}. The pattern README calls it a spoke.
+
+Cluster group:: The managed clusters that get the same applications. The pattern uses one group, `group-one`, which the `clusterGroup=group-one` label selects.
+
+Imperative job:: A job of the {solution-name-upstream} framework that runs an Ansible Playbook from your fork or from the framework. By default, it runs every 10 minutes.
+
+Gated model:: A Hugging Face model with conditions of use. After you accept the conditions, you can download the model with your access token.
+
+Pinned by hash:: Each package file must match a recorded checksum, or the build stops. As a result, every build gets the same file.
+
+[id="deploying-from-your-fork-mcg-vllm"]
+=== How the pattern deploys from your fork
+
+You run the `./pattern.sh make install` command one time, on the hub. The {validated-patterns-op} installs {rh-gitops} on the hub and points its Argo CD instance at your fork. The `clustergroup` Helm chart of the {solution-name-upstream} framework then deploys the hub applications that the `variants/hub/values-hub.yaml` file lists:
+
+* {rh-rhacm}
+* {hashicorp-vault}
+* The {eso-op}
+* The `config-demo` and `hello-world` applications of the {mcg-pattern}
+
+The hub runs no GPU node and no inference server.
+
+[id="joining-a-managed-cluster-mcg-vllm"]
+=== How a managed cluster gets the server
+
+When you import a cluster with the `clusterGroup=group-one` label, the following sequence starts. You do nothing on the managed cluster.
+
+. {rh-rhacm} policies on the hub install {rh-gitops} on the managed cluster and create its `clustergroup` application.
+. The application reads three value files from your fork: `values-global.yaml`, `variants/hub/values-group-one.yaml`, and the file for the cloud of the cluster, such as `variants/hub/values-GCP-group-one.yaml`. The cloud comes from the `Infrastructure` object of the managed cluster.
+. Argo CD on the managed cluster installs the {rh-nfd} and the NVIDIA GPU Operator.
+. An imperative job adds one GPU machine set for the cloud of the cluster.
+. The managed cluster builds the server image. The server pod then starts on the GPU node, downloads the model, and reports `Ready`.
+
+Each managed cluster runs its own Argo CD instance and pulls its applications from your fork. A commit to your fork changes the settings and the charts on every managed cluster in the group, with no step on the hub.
+
+When the hub installed the public repository in the maintainers' runs, a managed cluster served its first answer 22 to 27 minutes after it joined the hub. From a private fork, it took 31 to 35 minutes. For the time of each step, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#where-this-has-run[Where this has run] in the pattern README.
+
+[id="gpu-machine-set-job-mcg-vllm"]
+=== How the GPU machine set job works
+
+The job adds the GPU node, so you do not have to write a machine set for each cloud. It copies a machine set that the managed cluster already has, and applies a GPU version of it with one machine. By default, on Google Cloud and {Azure}, the job copies the first worker machine set. On {AWS}, it copies the first machine set listed by name, whatever its role or zone.
+
+The GPU machine set carries the `nvidia.com/gpu=true:NoSchedule` taint and the `node-role.kubernetes.io/nvidia-gpu` label. The job runs every 10 minutes, and applying an unchanged machine set changes nothing.
+
+The job depends on the cloud:
+
+* On AWS, the framework job `create_machineset` adds a `g6.2xlarge` instance with one NVIDIA L4 GPU. The `variants/hub/values-AWS-group-one.yaml` file sets the instance type.
+* On Google Cloud, the `ansible/create-gpu-machineset.yaml` playbook of the pattern adds a `g2-standard-8` instance with one NVIDIA L4 GPU.
+* On {Azure}, the same playbook adds a `Standard_NC8as_T4_v3` instance with one NVIDIA T4 GPU. The playbook reads both instance types from the `ansible/vars/gpu-machineset.yaml` file.
+* On other platforms, the job adds no machine.
+
+If the first zone does not offer the GPU instance type on Google Cloud or {Azure}, you can set a `zones` list in the `ansible/vars/gpu-machineset.yaml` file. The playbook then copies the worker machine set of the first listed zone that has one. On AWS, the framework job has no zone setting. The `zones` setting has passed only the offline tests of the pattern.
+
+To stop the job on the managed clusters of a cloud, delete the value file of that cloud. A GPU machine set that the job already created stays until you delete it.
+
+[id="inference-server-mcg-vllm"]
+=== How the inference server runs
+
+The server runs Ray Serve LLM and the vLLM engine in one pod of a standard deployment in the `vllm-inference` namespace, without KServe or KubeRay. It serves an OpenAI-compatible API on port 8000. The API has no authentication, so the pattern creates no route to it.
+
+* A `BuildConfig` object builds the server image inside each managed cluster, from the `inference-server` folder of your fork. The build runs on an untainted `x86_64` worker node, because a build pod cannot tolerate the GPU taint. A push to your fork does not start a new build.
+* An image trigger rolls out the server after each finished build. The server is down during each rollout, because the deployment uses the `Recreate` strategy. A rolling update needs a second GPU and the same `ReadWriteOnce` persistent volume claim.
+* The `ray-serve-llm-models` persistent volume claim keeps the model weights across pod restarts. On Google Cloud, the claim uses the `ssd-csi` storage class, because Google Cloud does not attach the disks of the default storage class to the `g2-standard-8` machine type.
+
+The main server program, `inference-server/serve_app.py`, and its status module come from link:/patterns/vllm-ray-inference-server/[vLLM Ray Inference Server], the single-cluster pattern that Eugo maintains. Those two files are licensed under the BSD-3-Clause license, as their headers state. The rest of the repository is licensed under the Apache License 2.0, as the {mcg-pattern} is.
+
+[id="secrets-mcg-vllm"]
+=== How secrets reach the managed clusters
+
+If you serve a gated model, every managed cluster needs your Hugging Face token. You store the token one time, in {hashicorp-vault-short} on the hub. The pattern puts it under the `global` prefix, which every managed cluster can read.
+
+On each managed cluster, the {eso-op} reads the token through the `vault-backend` cluster secret store and creates the `huggingface-secret` secret. The token is an optional variable of the server, so the server pod also starts without it.
+
+A new managed cluster can read {hashicorp-vault-short} only after a job on the hub registers the cluster. That job runs every 5 minutes, and the {eso-op} then retries with a growing delay. In the maintainers' runs, a managed cluster could read {hashicorp-vault-short} about 8 to 15 minutes after it joined the hub.
+
+Anyone who can create an `ExternalSecret` object for the `vault-backend` cluster secret store, on the hub or on any managed cluster, can read every secret under the `global` prefix.
+
+[id="pinned-versions-mcg-vllm"]
+=== What the pattern pins
+
+Clusters join the hub at different times, so the pattern pins the parts that decide how the server behaves:
+
+* The Python packages of the server image are PyPI wheels, pinned by hash.
+* The NVIDIA CUDA base image is pinned by digest.
+* The default model is pinned by its Hugging Face commit.
+
+The following parts are not pinned:
+
+* The Operators follow their channels, such as `stable`, with automatic install plan approval, as in the {mcg-pattern}. They upgrade without a commit.
+* The NVIDIA GPU Operator installs the NVIDIA driver and upgrades it with the Operator.
+* The Helm charts of the {solution-name-upstream} framework follow version ranges, such as `0.9.*`.
+* The system packages that the server image installs with `dnf` are the newest ones in the Red{nbsp}Hat Universal Base Image 9 repositories at build time.
+
+As a result, two builds from the same commit install the same Python packages on the same base image. The Operators, the driver, and the system packages can still differ between managed clusters that joined at different times. For the versions that the tested clusters ran, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#where-this-has-run[Where this has run] in the pattern README.
+
+[id="next-steps-mcg-vllm-architecture"]
+== Next steps
+
+* link:/patterns/multicloud-gitops-vllm/getting-started/[Getting started]
+* link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing]
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/[Ideas for customization]
+* link:/patterns/multicloud-gitops-vllm/troubleshooting/[Troubleshooting]

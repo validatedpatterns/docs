@@ -1,0 +1,129 @@
+---
+title: Cluster sizing
+weight: 30
+aliases: /multicloud-gitops-vllm/cluster-sizing/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="cluster-sizing-mcg-vllm"]
+== Cluster sizing for the {mcg-vllm-pattern}
+
+The pattern runs on one hub cluster and on one or more managed clusters. The hub runs {rh-rhacm-first}, {hashicorp-vault-short}, and {rh-gitops}, and needs no GPU. Each managed cluster runs the GPU Operators, the server image build, and the inference server. On Google Cloud, Azure, and {AWS}, the pattern adds one GPU node to each managed cluster.
+
+The pattern requires {ocp} 4.22 or later. The maintainers tested it on 4.22.18 and 4.22.25.
+
+[id="hub-sizing-mcg-vllm"]
+=== Hub cluster
+
+The recommended hub size is that of the {mcg-pattern}, with three control plane nodes and three compute nodes. The maintainers tested a hub of that size on AWS, and compact hubs on Google Cloud and Azure.
+
+.Tested hub cluster
+[cols="<,<,^,<,<,<",options="header"]
+|===
+| Platform | {ocp} | Number of nodes | Machine type | GPU | Date
+
+| Google Cloud, control plane and worker nodes
+| 4.22.25
+| 3
+| `n2-standard-16`
+| None
+| December 18, 2026
+
+| AWS, control plane nodes
+| 4.22.18
+| 3
+| `m5.xlarge`
+| None
+| December 20, 2026
+
+| AWS, compute nodes
+| 4.22.18
+| 3
+| `m5.2xlarge`
+| None
+| December 20, 2026
+
+| {Azure}, control plane and worker nodes
+| 4.22.25
+| 3
+| `Standard_D16ds_v4`
+| None
+| December 20 and 21, 2026
+|===
+
+[id="managed-cluster-sizing-mcg-vllm"]
+=== Managed clusters
+
+Each tested managed cluster was a compact cluster of three nodes, plus the GPU node that the pattern added. On December 18, 2026, each hub managed one cluster at a time. On December 20, 2026, the hub on AWS managed three clusters at the same time, one on each cloud. On December 21, 2026, a hub on Azure managed one cluster on Azure.
+
+.Tested managed clusters
+[cols="<,<,<,<,<,<",options="header"]
+|===
+| Cloud | {ocp} | Control plane and worker nodes | GPU node that the pattern added | GPU | Date
+
+| Google Cloud
+| 4.22.25
+| 3 `n2-standard-8`
+| 1 `g2-standard-8`
+| One NVIDIA L4
+| December 18 and 20, 2026
+
+| AWS
+| 4.22.18
+| 3 `m5.2xlarge`
+| 1 `g6.2xlarge`
+| One NVIDIA L4
+| December 18 and 20, 2026
+
+| {Azure}
+| 4.22.25
+| 3 `Standard_D8s_v4`
+| 1 `Standard_NC8as_T4_v3`, as a Spot virtual machine
+| One NVIDIA T4
+| December 18, 20, and 21, 2026
+|===
+
+On Azure, the default GPU node is a regular `Standard_NC8as_T4_v3` instance, not a Spot virtual machine. The regular instance has not been tested.
+
+Each managed cluster also needs the following:
+
+* An untainted `x86_64` worker node for the server image build, because a `BuildConfig` object cannot tolerate the GPU taint. The build requests 1 CPU, 4 GiB of memory, and 50 GiB of ephemeral storage.
+* A storage class that provisions persistent volumes dynamically, for the 50 GiB model volume. On Google Cloud, the pattern uses the `ssd-csi` storage class, because Google Cloud does not attach the disks of the default storage class to the `g2-standard-8` machine type.
+* The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled.
+* Network access to the API server and the {hashicorp-vault-short} route of the hub. In turn, the hub needs network access to the API server of the managed cluster, for the import and for {hashicorp-vault-short} logins.
+
+The server pod requests 2 CPUs, 12 GiB of memory, and one GPU, with a memory limit of 24 GiB.
+
+[id="gpu-quota-mcg-vllm"]
+=== GPU quota
+
+Without GPU quota, the cloud does not create the GPU instance. Before you import a managed cluster, check that the cloud account has the following quota in the region of the cluster. If several managed clusters share an account and a region, add up their quota, for example 16 vCPUs for two managed clusters on AWS.
+
+.GPU quota for each managed cluster
+[cols="<,<,<",options="header"]
+|===
+| Cloud | Instance type | Quota
+
+| Google Cloud
+| `g2-standard-8`
+| `NVIDIA_L4_GPUS` of at least 1, and `GPUS_ALL_REGIONS` of at least 1 for the project
+
+| AWS
+| `g6.2xlarge`
+| Running On-Demand G and VT instances of at least 8 vCPUs. The AWS default is 0.
+
+| Azure
+| `Standard_NC8as_T4_v3`
+| Standard NCASv3_T4 Family vCPUs of at least 8. For a Spot virtual machine, at least 8 vCPUs of the Spot vCPU quota of the region instead.
+|===
+
+The zone of the GPU machine must also offer the instance type. The GPU machine set job copies a machine set of the managed cluster and uses its zone. By default, on Google Cloud and {Azure}, it copies the first worker machine set. On AWS, the framework job copies the first machine set listed by name, whatever its role or zone.
+
+If that zone does not offer the instance type on Google Cloud or {Azure}, list zones that do under `zones` for that cloud in the `ansible/vars/gpu-machineset.yaml` file. The job then uses the first listed zone that has a worker machine set. The `zones` setting has passed only the offline tests of the pattern.
+
+The `ansible/vars/gpu-machineset.yaml` file also sets the instance types for Google Cloud and Azure, and the `variants/hub/values-AWS-group-one.yaml` file sets the one for AWS. To add no GPU node on a cloud, see link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#own-gpu-nodes-mcg-vllm[Using your own GPU nodes on a cloud].

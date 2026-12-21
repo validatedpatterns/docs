@@ -1,0 +1,201 @@
+---
+title: Getting started
+weight: 10
+aliases: /multicloud-gitops-vllm/getting-started/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="deploying-mcg-vllm"]
+== Deploying the {mcg-vllm-pattern}
+
+You install the pattern on the hub from your own fork of the pattern repository, and then import the clusters that get the inference server. {rh-gitops} deploys the content of your fork on GitHub, not the files on your workstation, so commit and push every change before you install the pattern.
+
+.Prerequisites
+
+* A hub cluster and one or more managed clusters that meet the requirements in link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing].
+* For each cloud that your managed clusters run on, quota for the GPU instance type that the pattern adds. See link:/patterns/multicloud-gitops-vllm/cluster-sizing/#gpu-quota-mcg-vllm[GPU quota].
+* A GitHub account for your fork, and Podman 4.3 or later, Git, and the `oc` CLI on your workstation. For the other tool dependencies, see link:https://validatedpatterns.io/learn/quickstart/[Patterns quick start].
+
+.Procedure
+
+. Check whether the clusters that you plan to import already run the {rh-nfd} (`nfd`) or the NVIDIA GPU Operator (`gpu-operator-certified`), because a second copy of an Operator can conflict with the first. Log in to each cluster and list its subscriptions:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc login --token=__<token>__ --server=__<managed_cluster_api_url>__
+$ oc get subscriptions.operators.coreos.com -A | grep -E 'nfd|gpu-operator-certified'
+----
++
+* If no cluster lists either Operator, continue with the next step.
+* If every cluster lists both Operators, follow link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#reuse-gpu-operators-mcg-vllm[Reusing the GPU Operators of your managed clusters] before you install.
+* If only some clusters list the Operators, or a cluster lists only one of them, the pattern has no setting for that case. Import only clusters that run neither Operator, or only clusters that run both.
+
++
+This check has not been run on a cluster that already runs either Operator.
+
+. Fork the link:https://github.com/eugo-inc/multicloud-gitops-vllm[pattern repository] on GitHub, and clone your fork:
++
+[source,terminal,subs="+quotes"]
+----
+$ git clone git@github.com:__<your_org>__/multicloud-gitops-vllm.git
+$ cd multicloud-gitops-vllm
+----
+
+. Optional: If you want to serve another model, or to add no GPU instance on one cloud, change your fork now. Follow link:/patterns/multicloud-gitops-vllm/ideas-for-customization/[Ideas for customization], and commit and push each change.
+
+. If you serve a gated model, or if you plan to import managed clusters with the auto-import file in a later step, copy the secrets template:
++
+[source,terminal]
+----
+$ cp values-secret.yaml.template ~/.config/validated-patterns/values-secret-multicloud-gitops-vllm.yaml
+----
++
+For a gated model, add your Hugging Face token to the `hftoken` field of the copy. If a secrets file contains a token or a kubeconfig, do not commit it.
+
+. Log in to the hub cluster:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc login --token=__<token>__ --server=__<hub_api_url>__
+----
+
+. Install the pattern on the hub:
++
+[source,terminal]
+----
+$ ./pattern.sh make install
+----
++
+The command waits until the Argo CD applications on the hub are synced and healthy.
+
+. Import each managed cluster into {rh-rhacm-first} on the hub with the `clusterGroup=group-one` label. Each managed cluster on Google Cloud, {Azure}, or {AWS} then gets one billable GPU instance. For the instance types, see link:/patterns/multicloud-gitops-vllm/cluster-sizing/#gpu-quota-mcg-vllm[GPU quota].
++
+You can import a cluster in one of the following ways:
++
+* To keep the list of managed clusters in Git, use the auto-import file of the pattern.
+** Add the kubeconfig of each managed cluster to your secrets file, and load the file into {hashicorp-vault-short} on the hub with the `./pattern.sh make load-secrets` command.
+** List each managed cluster in the `overrides/values-imported-clusters.yaml` file with the `group-one` cluster group, and commit and push the change. The comments in that file and in the `values-secret.yaml.template` file show the entries.
+** The maintainers used this method on December 20, 2026, for three managed clusters at the same time, and on December 21, 2026, for one.
+* To import from the command line, use the {rh-rhacm} command-line import. On the hub, create a `ManagedCluster` object with the label, a `KlusterletAddonConfig` object, and an auto-import secret that holds the kubeconfig of the managed cluster. The maintainers used this method on December 18, 2026.
+* To use the {rh-rhacm} console, or the `cm` or `clusteradm` tools, see link:/patterns/multicloud-gitops/mcg-managed-cluster/[Managed cluster sites]. These methods have not run with this pattern.
+* To use the {solution-name-upstream} framework, set the `VP_HUBCONFIG` and `VP_SPOKECONFIG` environment variables to the kubeconfig files of the hub and the managed cluster, in your home folder. Then run the `./pattern.sh make import-default-spoke` command, which applies the `clusterGroup=group-one` label. This method has not run with this pattern.
+
+[id="verifying-mcg-vllm"]
+== Verifying the inference server
+
+On a managed cluster, the server pod turns `Ready` after the cluster has created its GPU node, built the server image, and downloaded the model. When the hub installed the public repository in the maintainers' runs, this took 22 to 27 minutes after the cluster joined the hub. From a private fork, where the image build waits for the deploy key, it took 31 to 35 minutes.
+
+The server has no authentication, so the pattern creates no route to it.
+
+.Procedure
+
+. Log in to the managed cluster, and check the server pod:
++
+[source,terminal]
+----
+$ oc get pods -n vllm-inference -l app.kubernetes.io/name=ray-serve-llm
+----
+
+. Forward the server port to your workstation:
++
+[source,terminal]
+----
+$ oc port-forward -n vllm-inference svc/ray-serve-llm 8000:8000
+----
+
+. In another terminal, list the models that the server serves:
++
+[source,terminal]
+----
+$ curl -s http://localhost:8000/v1/models
+----
+
+. Send a chat request:
++
+[source,terminal]
+----
+$ curl -s http://localhost:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "qwen2.5-0.5b-instruct", "messages": [{"role": "user", "content": "Hello"}]}'
+----
++
+The `model` field takes the value of `global.model.id`.
+
+[id="updating-mcg-vllm"]
+== Updating the pattern
+
+To change the settings or the charts, commit and push to your fork. Argo CD on the hub and on every managed cluster syncs the change automatically.
+
+To change the server image, push to your fork, and then start a build on each managed cluster, because a push alone does not rebuild the image. When the build finishes, the server restarts with the new image:
+
+[source,terminal]
+----
+$ oc start-build ray-serve-llm -n vllm-inference --follow
+----
+
+[id="uninstalling-mcg-vllm"]
+== Uninstalling the pattern
+
+The {solution-name-upstream} framework marks uninstallation as experimental. For details, see link:/blog/2026-02-16-pattern-uninstall/[the uninstall announcement].
+
+The maintainers ran these steps twice with managed clusters attached, on December 20, 2026, with three managed clusters, and on December 21, 2026, with one. Both times, the uninstall finished only after the managed clusters were detached by hand, and the applications of the pattern stayed on the managed clusters. On a hub with no managed cluster, only the uninstall command had anything to do, and it finished in 8 minutes.
+
+Removing a managed cluster from the hub, or uninstalling the pattern, does not delete the GPU instance, and the cloud bills the instance while it runs. The first two steps delete the GPU instance.
+
+.Procedure
+
+. In your fork, delete the file of each cloud that your managed clusters run on, for example `variants/hub/values-GCP-group-one.yaml`. Commit and push, and wait for the managed clusters to sync. Otherwise, the job creates the GPU machine set again within 10 minutes.
+
+. On each managed cluster, find the GPU machine set, whose name contains `nvidia-gpu`, and delete it:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc get machinesets -n openshift-machine-api | grep nvidia-gpu
+$ oc delete machineset __<machine_set_name>__ -n openshift-machine-api
+----
+
+. Keep the managed clusters attached to the hub, and uninstall the pattern from the hub:
++
+[source,terminal]
+----
+$ ./pattern.sh make uninstall
+----
++
+The framework is meant to remove the applications on the managed clusters first, then detach the managed clusters, and then remove the applications on the hub. In both of the maintainers' runs with managed clusters attached, the {validated-patterns-op} 0.0.86 did not remove the applications on the managed clusters and waited for them. The command then stopped at its time limit with a `Timed out waiting on resource` message. The maintainers' runs set a 30-minute limit, and the default of the framework is 60 minutes.
+
+. If the command timed out, detach each managed cluster that the hub lists, other than `local-cluster`, and run the uninstall again:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc get managedclusters
+$ oc delete managedcluster __<cluster_name>__
+$ ./pattern.sh make uninstall
+----
++
+After the detach, the {validated-patterns-op} removes the applications on the hub and finishes the uninstall by itself. In the maintainers' run on December 21, 2026, it finished 9.5 minutes after the `oc delete managedcluster` command. The second uninstall command waits for the {validated-patterns-op}, and finished in 6 minutes in the run on December 20, 2026.
++
+The command can also stop with an error that says the pattern is not present on the cluster. If you are logged in to the hub, this error means that the uninstall has already finished. The {validated-patterns-op} and {rh-gitops} stay installed on the hub.
+
+. On each managed cluster, check for a leftover persistent volume of the server, because the cloud bills its disk until you delete it:
++
+[source,terminal]
+----
+$ oc get pv
+----
++
+The applications of the pattern and the `vllm-inference` namespace also stay on each managed cluster, and the applications keep syncing from your fork. Removing them from a managed cluster that keeps running has not been tested. The framework also leaves the custom resource definitions of the Operators in place.
+
+[id="next-steps-mcg-vllm-getting-started"]
+== Next steps
+
+* For how the pattern works, see link:/patterns/multicloud-gitops-vllm/architecture/[Architecture].
+* For the cluster, storage, and GPU requirements, see link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing].
+* For other models, a private fork, your own GPU nodes, and other changes, see link:/patterns/multicloud-gitops-vllm/ideas-for-customization/[Ideas for customization].
+* For common issues, see link:/patterns/multicloud-gitops-vllm/troubleshooting/[Troubleshooting].
+* For the offline checks, see link:https://github.com/eugo-inc/multicloud-gitops-vllm#local-checks[Local checks] in the pattern README.
+* For the pattern overview, see link:/patterns/multicloud-gitops-vllm/[{mcg-vllm-pattern}].
