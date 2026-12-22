@@ -1,0 +1,310 @@
+---
+title: Troubleshooting
+weight: 50
+aliases: /multicloud-gitops-vllm/troubleshooting/
+---
+
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="troubleshooting-mcg-vllm"]
+== Troubleshooting the {mcg-vllm-pattern}
+
+Use these entries to diagnose common issues on the hub and on the managed clusters. Run each command on the cluster that the entry names.
+
+[id="troubleshooting-gpu-operators-conflict-mcg-vllm"]
+=== The GPU Operators fail to install, or a second copy appears on a managed cluster
+
+The pattern installs the {rh-nfd} and the NVIDIA GPU Operator on every managed cluster in the group. If a managed cluster already ran either Operator before it joined, the subscriptions that the pattern adds can conflict with the existing ones. The maintainers have not run the pattern on such a cluster.
+
+.Diagnosis
+
+On the managed cluster, list the subscriptions of both Operators and the GPU cluster policies:
+
+[source,terminal]
+----
+$ oc get subscriptions.operators.coreos.com -A | grep -E 'nfd|gpu-operator-certified'
+$ oc get clusterpolicy
+----
+
+Two subscriptions for one Operator, in different namespaces, or more than one `ClusterPolicy` object, mean that the cluster ran that Operator before the pattern added it.
+
+.Resolution
+
+* If every managed cluster in the group already runs both Operators, follow link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#reuse-gpu-operators-mcg-vllm[Reusing the GPU Operators of your managed clusters].
+* If only some managed clusters run them, or run only one of them, the pattern has no setting for that case, and it is not supported. Import only clusters that run neither Operator, or only clusters that run both.
+
+[id="troubleshooting-no-gpu-machine-mcg-vllm"]
+=== No GPU machine set appears on a managed cluster
+
+The GPU machine set job runs only on managed clusters in `group-one` on Google Cloud, {Azure}, or {AWS}. It also needs the value file of that cloud in your fork.
+
+.Diagnosis
+
+. On the hub, check that the managed cluster has the `clusterGroup=group-one` label:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc get managedcluster __<cluster_name>__ --show-labels
+----
+
+. On the managed cluster, check the GPU machine set and the jobs:
++
+[source,terminal]
+----
+$ oc get machinesets -n openshift-machine-api
+$ oc get jobs -n imperative
+----
+
+. Read the log of the `create-gpu-machineset` container of the newest job. If the cluster has no machine set to copy, or none in the zones that you listed, the log says so:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc logs job/__<job_name>__ -c create-gpu-machineset -n imperative
+----
+
+. With a private fork, also read the log of the `git-init` container of the same job. If this clone fails, the job does not fail.
++
+[source,terminal,subs="+quotes"]
+----
+$ oc logs job/__<job_name>__ -c git-init -n imperative
+----
+
+.Resolution
+
+* If the label is missing, add the `clusterGroup=group-one` label to the managed cluster on the hub.
+* If the value file of the cloud is missing from your fork, restore it. Alternatively, add your own GPU node, as described in link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#own-gpu-nodes-mcg-vllm[Using your own GPU nodes on a cloud].
+* If the log names no worker machine set in the zones that you listed, correct the `zones` list for that cloud in the `ansible/vars/gpu-machineset.yaml` file, and push the change.
+* If the cluster is an AWS cluster that was installed into existing subnets, or that has edge or infrastructure machine sets, add your own GPU node. The framework job does not support such clusters.
+
+[id="troubleshooting-gpu-machine-failed-mcg-vllm"]
+=== The GPU machine stays in the Provisioning or Failed phase
+
+The cloud did not create the GPU instance. The usual causes are missing GPU quota in the region, no free capacity at that moment, or a zone that does not offer the instance type. By default, the GPU machine uses the zone of the machine set that the job copies. On Google Cloud and {Azure}, that is the first worker machine set. On AWS, it is the first machine set listed by name.
+
+.Diagnosis
+
+On the managed cluster, find the GPU machine and read its error message:
+
+[source,terminal,subs="+quotes"]
+----
+$ oc get machines -n openshift-machine-api
+$ oc describe machine __<machine_name>__ -n openshift-machine-api
+----
+
+.Resolution
+
+. Request the quota that link:/patterns/multicloud-gitops-vllm/cluster-sizing/#gpu-quota-mcg-vllm[GPU quota] lists. On Azure, you can use a Spot virtual machine instead, as described in link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#azure-spot-mcg-vllm[Running the Azure GPU node as a Spot virtual machine].
+. Delete the failed machine, so that the machine set creates a new one:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc delete machine __<machine_name>__ -n openshift-machine-api
+----
+
+If the zone does not offer the instance type on Google Cloud or Azure, list zones that do under `zones` for that cloud in the `ansible/vars/gpu-machineset.yaml` file, and push the change. Then delete the GPU machine set. Within 10 minutes, the job creates a new one in the first listed zone that has a worker machine set.
+
+On AWS, the job has no zone setting. The `zones` setting has passed only the offline tests of the pattern.
+
+[id="troubleshooting-pending-gpu-mcg-vllm"]
+=== The server pod stays in the Pending state
+
+The server pod reports `Insufficient nvidia.com/gpu` until a node advertises the `nvidia.com/gpu` resource. The GPU node goes through the following chain:
+
+. The job creates the machine set.
+. The node joins the cluster.
+. The {rh-nfd} labels the node.
+. The NVIDIA GPU Operator installs the driver and the device plugin.
+
+In the maintainers' runs, this chain took 6.5 to 11 minutes after the job created the machine set.
+
+.Diagnosis
+
+On the managed cluster, check for GPU nodes, the NVIDIA GPU Operator pods, and the GPU resource of the node:
+
+[source,terminal,subs="+quotes"]
+----
+$ oc get nodes -l nvidia.com/gpu.present=true
+$ oc get pods -n nvidia-gpu-operator
+$ oc describe node __<gpu_node>__ | grep nvidia.com/gpu
+----
+
+The `nvidia-dcgm-exporter` pod, which exports GPU metrics, can restart during the driver installation. The server needs only the `nvidia.com/gpu` resource, so a restart of this pod alone does not keep the server pod in the `Pending` state. In a maintainers' run on Azure, the pod was in the `CrashLoopBackOff` state when the node already offered the `nvidia.com/gpu` resource. About 10 minutes later, every pod of the NVIDIA GPU Operator was running or completed.
+
+.Resolution
+
+* If no GPU node exists, see link:/patterns/multicloud-gitops-vllm/troubleshooting/#troubleshooting-no-gpu-machine-mcg-vllm[No GPU machine set appears on a managed cluster].
+* If you reuse the GPU Operators of the managed cluster, check its `ClusterPolicy` object. It must offer the `nvidia.com/gpu` resource, not a shared or MIG resource name.
+* By default, the server runs only on `x86_64` GPU nodes. Check that your GPU node is an `x86_64` node.
+* If the server pod reports an unbound persistent volume claim on Google Cloud, see link:/patterns/multicloud-gitops-vllm/troubleshooting/#troubleshooting-gcp-volume-mcg-vllm[On Google Cloud, the model volume claim stays Pending or the server pod stays in the ContainerCreating state].
+
+[id="troubleshooting-image-pull-mcg-vllm"]
+=== The server pod reports ImagePullBackOff after a cluster joins
+
+The server deployment exists before the first image build finishes. Until the build pushes the image to the {ocp-registry}, the server pod cannot pull it. The maintainers saw this state on a managed cluster on Azure. When the first build finishes, the pod pulls the image and starts.
+
+.Diagnosis
+
+On the managed cluster, check the build:
+
+[source,terminal]
+----
+$ oc get builds -n vllm-inference
+----
+
+.Resolution
+
+* If the build is still running, wait. When the hub installed the public repository in the maintainers' runs, the first build finished 12 to 17 minutes after the cluster created it. From a private fork, it took 19.5 to 25 minutes.
+* If the build failed, read its log, fix the cause, and start a new build:
++
+[source,terminal]
+----
+$ oc logs -f bc/ray-serve-llm -n vllm-inference
+$ oc start-build ray-serve-llm -n vllm-inference --follow
+----
+
+[id="troubleshooting-vault-mcg-vllm"]
+=== The external secrets on a new managed cluster are not ready
+
+For several minutes after a cluster joins the hub, the `vault-backend` cluster secret store on that cluster is not valid. As a result, the `huggingface-secret` external secret is not ready. With a private fork, the `private-repo-ssh` external secret is not ready either, and the server image build waits for it.
+
+A job on the hub, which runs every 5 minutes, registers each new managed cluster with {hashicorp-vault-short}. The {eso-op} on the managed cluster then retries with a growing delay. In the maintainers' runs, the secrets were ready about 8 to 15 minutes after the cluster joined, and the build then continued without a restart.
+
+.Resolution
+
+No action is needed. If the store is still not valid after 30 minutes, check the store on the managed cluster, and the jobs on the hub:
+
+[source,terminal]
+----
+$ oc get clustersecretstore vault-backend
+$ oc get jobs -n imperative
+----
+
+[id="troubleshooting-policy-noncompliant-mcg-vllm"]
+=== With a private fork, a policy on the hub reports NonCompliant
+
+After you import a managed cluster, the `private-group-one-policy` policy on the hub reports `NonCompliant`. On the hub, the `acm` application reports `Degraded`. The maintainers saw this state in every run with a private fork.
+
+The policy copies the deploy key to two namespaces on the managed cluster. The copy to the Argo CD namespace works. The other namespace does not exist with this pattern, so that copy fails.
+
+.Resolution
+
+If the copy that Argo CD uses arrived, no action is needed. On the managed cluster, check for the secret, in the `vp-gitops` namespace or, with older Operators, in the `openshift-gitops` namespace:
+
+[source,terminal]
+----
+$ oc get secret vp-private-repo-credentials -n vp-gitops
+----
+
+[id="troubleshooting-build-registry-mcg-vllm"]
+=== The image build fails to push, or no build runs
+
+Each managed cluster builds the server image itself. The {ocp-registry} must be in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities must be enabled. On bare metal and on vSphere, the registry starts in the `Removed` state, because no shared object storage exists. The build also needs an untainted `x86_64` worker node with 50 GiB of free ephemeral storage.
+
+.Resolution
+
+* Give the registry storage, and set the registry to the `Managed` state.
+* If the build pod stays in the `Pending` state, add an untainted `x86_64` worker node with enough ephemeral storage.
+* Alternatively, run an image that you host, as described in link:/patterns/multicloud-gitops-vllm/ideas-for-customization/#prebuilt-image-mcg-vllm[Running a prebuilt server image]. That setting has not been run.
+
+[id="troubleshooting-no-rebuild-mcg-vllm"]
+=== The server image does not change after a push
+
+A push to your fork updates the settings and the charts on every managed cluster, but it does not start a new image build.
+
+.Resolution
+
+On each managed cluster, start a build. When the build finishes, the server restarts with the new image.
+
+[source,terminal]
+----
+$ oc start-build ray-serve-llm -n vllm-inference --follow
+----
+
+[id="troubleshooting-gpu-machine-returns-mcg-vllm"]
+=== A deleted GPU machine set comes back
+
+If the value file of the cloud exists in your fork, the job applies the GPU machine set again within 10 minutes.
+
+.Resolution
+
+Delete the value file of the cloud in your fork first, push the change, and wait for the managed clusters to sync. Then delete the GPU machine set, as described in link:/patterns/multicloud-gitops-vllm/getting-started/#uninstalling-mcg-vllm[Uninstalling the pattern].
+
+[id="troubleshooting-uninstall-timeout-mcg-vllm"]
+=== The uninstall command times out with managed clusters attached
+
+The `./pattern.sh make uninstall` command stops with a `Timed out waiting on resource` message for the `Pattern` resource. On the hub, the log of the {validated-patterns-op} repeats the `spoke cluster apps still exist` message.
+
+In two of the maintainers' runs, one with three managed clusters attached and one with a single managed cluster, the {validated-patterns-op} 0.0.86 did not remove the applications on the managed clusters. It then waited for them until the time limit of the command. The maintainers' runs set a 30-minute limit, and the default of the framework is 60 minutes.
+
+.Resolution
+
+. On the hub, detach each managed cluster other than `local-cluster`:
++
+[source,terminal,subs="+quotes"]
+----
+$ oc get managedclusters
+$ oc delete managedcluster __<cluster_name>__
+----
+
+. Run the uninstall again:
++
+[source,terminal]
+----
+$ ./pattern.sh make uninstall
+----
++
+After the detach, the {validated-patterns-op} removes the applications on the hub and finishes the uninstall by itself. In the maintainers' run on December 21, 2026, it finished 9.5 minutes after the `oc delete managedcluster` command. The second uninstall command waits for the {validated-patterns-op}, and finished in 6 minutes in the run on December 20, 2026.
++
+The command can also stop with an error that says the pattern is not present on the cluster. If you are logged in to the hub, this error means that the uninstall has already finished.
+
+. The applications of the pattern stay on each detached managed cluster. For the remaining steps, see link:/patterns/multicloud-gitops-vllm/getting-started/#uninstalling-mcg-vllm[Uninstalling the pattern].
+
+[id="troubleshooting-gcp-volume-mcg-vllm"]
+=== On Google Cloud, the model volume claim stays Pending or the server pod stays in the ContainerCreating state
+
+Google Cloud does not attach the disks of the default storage class to the `g2-standard-8` machine type. The pattern uses the `ssd-csi` storage class there instead. The symptom depends on the storage classes of the managed cluster:
+
+* If the claim names a storage class that does not exist, the `ray-serve-llm-models` claim and the server pod stay in the `Pending` state. In a Google Cloud Dedicated region, {ocp} creates only the `hyperdisk-balanced` storage class, so the `ssd-csi` class does not exist.
+* If the storage class exists but the `g2-standard-8` machine type does not attach its disks, the server pod stays in the `ContainerCreating` state. This happens with the default storage class and with the `hyperdisk-balanced` class.
+
+.Diagnosis
+
+On the managed cluster, check the claim of the model volume, the storage classes, and the events of the server pod:
+
+[source,terminal]
+----
+$ oc get pvc ray-serve-llm-models -n vllm-inference
+$ oc get storageclass
+$ oc describe pod -l app.kubernetes.io/name=ray-serve-llm -n vllm-inference
+----
+
+.Resolution
+
+. In the `overrides/values-GCP.yaml` file, set `modelStorage.storageClassName` to a storage class that exists on the managed cluster and that the `g2-standard-8` machine type attaches. Commit and push the change.
+. A claim cannot change its storage class, and while a server pod uses the claim, the cluster does not delete it. To free the claim, scale the server deployment to zero replicas:
++
+[source,terminal]
+----
+$ oc scale deployment ray-serve-llm --replicas=0 -n vllm-inference
+----
+. Delete the claim:
++
+[source,terminal]
+----
+$ oc delete pvc ray-serve-llm-models -n vllm-inference
+----
+. Sync the `ray-serve-llm` application in the Argo CD instance of the managed cluster. Argo CD creates the claim again with the new storage class and sets the deployment back to one replica. Argo CD does not create the deleted claim again by itself until the next sync, for example after your next commit.
+
+These steps have not been tested.
+
+[id="next-steps-mcg-vllm-troubleshooting"]
+== Next steps
+
+* link:/patterns/multicloud-gitops-vllm/getting-started/[Getting started]
+* link:/patterns/multicloud-gitops-vllm/architecture/[Architecture]
+* link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing]
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/[Ideas for customization]

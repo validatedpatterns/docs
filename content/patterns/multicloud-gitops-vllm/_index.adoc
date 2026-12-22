@@ -1,0 +1,236 @@
+---
+title: Multicloud GitOps with vLLM inference
+date: 2026-12-18
+tier: sandbox
+summary: Put an OpenAI-compatible large language model (LLM) server on every GPU cluster that a Multicloud GitOps hub manages, on Google Cloud, Microsoft Azure, or AWS. A cluster that you import with one label gets the NVIDIA GPU stack, a GPU worker, and the server, with no steps on that cluster.
+rh_products:
+  - Red Hat OpenShift Container Platform
+  - Red Hat OpenShift GitOps
+  - Red Hat Advanced Cluster Management
+partners:
+  - Eugo
+industries:
+  - General
+focus_areas:
+  - AI
+  - DevSecOps
+aliases: /multicloud-gitops-vllm/
+variant_of: multicloud-gitops
+pattern_logo: eugo.png
+links:
+  github: https://github.com/eugo-inc/multicloud-gitops-vllm
+  install: getting-started
+  arch: /images/multicloud-gitops-vllm/architecture.svg
+  bugs: https://github.com/eugo-inc/multicloud-gitops-vllm/issues
+  feedback: https://docs.google.com/forms/d/e/1FAIpQLScI76b6tD1WyPu2-d_9CCVDr3Fu5jYERthqLKJDUGwqBg7Vcg/viewform
+---
+:toc:
+:imagesdir: /images
+:_content-type: ASSEMBLY
+include::modules/comm-attributes.adoc[]
+:mcg-vllm-pattern: Multicloud GitOps with vLLM inference pattern
+
+[id="about-mcg-vllm-pattern"]
+= About the {mcg-vllm-pattern}
+
+The {mcg-vllm-pattern} is for teams that run {ocp} on more than one cloud and want a large language model (LLM) server on GPUs in each of them. You install the pattern one time, on a hub cluster. When you import another cluster into the hub with one label, that cluster gets a GPU node and a working server, with no setup step on the cluster itself.
+
+The pattern extends the link:/patterns/multicloud-gitops/[{mcg-pattern}] with one application. The hub uses {rh-rhacm-first} to manage the other clusters, and the `clusterGroup=group-one` label selects the clusters that get the server. An installer-provisioned {ocp} cluster on Google Cloud, {Azure}, or {AWS} also gets one GPU worker node from its cloud.
+
+The server uses the request format of the OpenAI API, so clients written for that API work with it. It comes from the link:/patterns/vllm-ray-inference-server/[vLLM Ray Inference Server pattern], and runs Ray Serve LLM with the vLLM engine in one pod on one NVIDIA GPU. Each managed cluster builds the server image from the pattern repository, with stock packages only.
+
+link:https://eugo.io[Eugo] maintains the pattern as community content in the {sandbox-tier-first}. Eugo is building the Performance Cloud, making high-performance computing the default for AI, agents, scientific discovery, and enterprise data. It compiles thousands of open source libraries from source with link-time optimization (LTO), profile-guided optimization (PGO), and the processor's vector instructions (SIMD), to get the most performance out of each machine. The pattern uses the server code of Eugo, but no Eugo package, image, registry, or service. The two Eugo files are licensed under BSD-3-Clause.
+
+[WARNING]
+====
+By default, every managed cluster on Google Cloud, {Azure}, or AWS gets one billable GPU instance. The cloud bills the instance while it runs. Removing a managed cluster from the hub, or uninstalling the pattern, does not delete the instance. To delete the instance, see link:/patterns/multicloud-gitops-vllm/getting-started/#uninstalling-mcg-vllm[Uninstalling the pattern].
+
+The instance type depends on the cloud:
+
+* On Google Cloud, a `g2-standard-8` instance with one NVIDIA L4 GPU
+* On Azure, a `Standard_NC8as_T4_v3` instance with one NVIDIA T4 GPU
+* On AWS, a `g6.2xlarge` instance with one NVIDIA L4 GPU
+
+The pattern does not create instances on other platforms or on the hub.
+====
+
+[id="background-mcg-vllm"]
+== Background
+
+[id="problem-mcg-vllm"]
+=== The problem
+
+Teams that run {ocp} on more than one cloud often want the same GPU workload, such as an LLM server, on clusters in each cloud. The platform team then has to set up the same server again and again. Every cluster needs the GPU Operators, a GPU machine of a type that its cloud offers, a server image, and, for some models, an access token.
+
+The steps differ a little on each cloud, so clusters that are set up by hand drift apart. A fix that reaches one cluster does not reach the others, and the same application can then behave differently depending on the cluster that serves it. Each new cluster or cloud adds the same work again.
+
+[id="how-pattern-avoids-mcg-vllm"]
+=== How the pattern avoids the problem
+
+The pattern keeps the setup in one Git repository. When you import a cluster with the `clusterGroup=group-one` label, {rh-rhacm} installs {rh-gitops} on it. The Argo CD instance of that cluster then applies the GPU Operators, the GPU worker for its cloud, and the server from Git.
+
+After that, a change to the settings or the charts is a commit, and every managed cluster syncs it. The clusters also build their server images from the same Python packages, pinned by hash, on the same base image, pinned by digest.
+
+In the maintainers' runs, each new managed cluster served its first answer 22 to 35 minutes after it joined the hub. No setup step was done on that cluster.
+
+[id="where-it-fits-mcg-vllm"]
+=== When to use another option
+
+If you need a supported way to serve models on {ocp}, use link:https://www.redhat.com/en/products/ai/inference[Red{nbsp}Hat AI Inference] or {rhoai}, which remain the supported servers. The pattern complements them with open source vLLM and Ray Serve LLM from PyPI, and it needs no {rhoai} subscription. It does not serve one model across several machines, and it has not been tried on managed clusters that run {rhoai}.
+
+Other patterns in the catalog cover related needs:
+
+* If you want to manage clusters in several clouds without a GPU workload, use the link:/patterns/multicloud-gitops/[{mcg-pattern}].
+* If you want AI inference on Intel Xeon CPUs, see link:/patterns/multicloud-gitops-amx/[Intel AMX accelerated Multicloud GitOps] and link:/patterns/multicloud-gitops-amx-rhoai/[Intel AMX accelerated Multicloud GitOps with OpenShift AI]. They use Intel Advanced Matrix Extensions (AMX), and the second one adds {rhoai}.
+* If you want an application with retrieval-augmented generation (RAG), see link:/patterns/rag-llm-gitops/[AI Generation with LLM and RAG], which is documented on AWS, link:/patterns/azure-rag-llm-gitops/[RAG-LLM pattern on Microsoft Azure], or the link:/patterns/rag-quickstart/[RAG AI Quickstart] chatbot. Each runs on one {ocp} cluster with {rhoai}. The first two also serve an LLM on NVIDIA GPU nodes, so they are the closest to this pattern.
+* If you want a multitenant code assistant with rate limits, see link:/patterns/maas-quickstart/[MaaS Code Assistant AI Quickstart], which also runs on one {ocp} cluster with {rhoai}.
+* If you want to measure a server on one cluster, use link:/patterns/vllm-ray-inference-server/[vLLM Ray Inference Server], which Eugo also maintains. It has a notebook and an image comparison that this pattern does not include.
+
+This pattern gives every managed cluster an OpenAI-compatible API. It has no retrieval, user interface, user accounts, or rate limits.
+
+[id="design-decisions-mcg-vllm"]
+=== Benefits of the design decisions
+
+* Adding a cluster takes one label. The alternative is a separate installation on each cluster.
+* You do not configure the cloud of each cluster. {rh-rhacm} reads the cloud from the managed cluster and selects the matching value file, so the cluster gets a GPU machine that its cloud offers.
+* You do not have to run an external registry or trust a prebuilt server image. Each managed cluster builds the image and pushes it to its own internal registry, and the Python packages change only with a commit.
+* The managed cluster needs no serving platform. The server is one standard pod, without KServe, a model-serving platform for Kubernetes, or KubeRay, an Operator that runs Ray clusters.
+
+[id="architecture-mcg-vllm"]
+== Architecture
+
+The hub decides which clusters get the server. Each managed cluster then pulls the applications from Git and runs them itself.
+
+.Architecture of the {mcg-vllm-pattern}
+image::/images/multicloud-gitops-vllm/architecture.svg[Diagram of the Multicloud GitOps with vLLM inference pattern. On the hub, OpenShift GitOps deploys Red Hat Advanced Cluster Management and HashiCorp Vault from your Git fork. Advanced Cluster Management policies install OpenShift GitOps on each managed cluster, which deploys the GPU Operators, a job that creates the GPU node, the image build, and the inference server that runs on that node.]
+
+* The {validated-patterns-op} installs {rh-gitops} on the hub and points its Argo CD instance at your fork. Argo CD is the GitOps tool that applies the content of a Git repository to a cluster.
+* On the hub, Argo CD deploys {rh-rhacm}, {hashicorp-vault}, and the {eso-op}. The hub runs no GPU and no server.
+* {rh-rhacm} policies install {rh-gitops} on every managed cluster that has the `clusterGroup=group-one` label, and create its clustergroup application. {rh-rhacm} reads the cloud of the cluster from its `Infrastructure` object and adds the value file for that cloud.
+* On each managed cluster, Argo CD deploys the {rh-nfd} and the NVIDIA GPU Operator, which prepare the GPU node. An imperative job adds one GPU machine set for the cloud of the cluster.
+* A `BuildConfig` object builds the server image inside the managed cluster. The server deployment runs one pod with Ray Serve LLM and the vLLM engine on the GPU node, and a persistent volume claim keeps the model weights.
+* The {eso-op} on each managed cluster reads the optional Hugging Face token from {hashicorp-vault} on the hub. Only a gated model, which you can download from Hugging Face only after you accept its conditions, needs the token. The default model is not gated.
+
+For details, see link:/patterns/multicloud-gitops-vllm/architecture/[Architecture].
+
+[id="tested-platforms-mcg-vllm"]
+== Where the pattern has run
+
+The maintainers ran the pattern on five new hubs in December 2026. The runs checked that the pattern works and did not measure speed. On each managed cluster, the server answered a test request, with no setup step by hand on that cluster.
+
+.Test runs
+[cols="<,<,<,<",options="header"]
+|===
+| Date | Hub | Managed clusters | Installed from
+
+| December 18, 2026
+| Google Cloud
+| Google Cloud, then AWS, each with an NVIDIA L4 GPU
+| A private fork, with a read-only deploy key
+
+| December 18, 2026
+| Google Cloud
+| Azure, with an NVIDIA T4 GPU
+| A private fork, with a read-only deploy key
+
+| December 20, 2026
+| AWS
+| AWS and Google Cloud, each with an NVIDIA L4 GPU, and Azure, with an NVIDIA T4 GPU, at the same time
+| The public repository, from main commit `11b2c6b`
+
+| December 20, 2026
+| Azure
+| None
+| The public repository, from main commit `11b2c6b`
+
+| December 21, 2026
+| Azure
+| Azure, with an NVIDIA T4 GPU
+| The public repository, from main commit `ac8d1a2`
+|===
+
+On Azure, every GPU node ran as a Spot virtual machine. For the runs from the public repository, each hub installed a temporary branch that set one documented option, `spot: true` for Azure. Later commits on the branch made the import and the first uninstall step. These installations used HTTPS, with no deploy key and no secrets for the model.
+
+No managed cluster joined the Azure hub of December 20, because the maintainers' test scripts could not create the cloud account for the installation program of that cluster, a step outside the pattern. Every hub check that needs no managed cluster passed, but the {rh-rhacm} policies of that hub were not evaluated.
+
+When managed clusters were attached, the uninstall did not finish until the maintainers detached them by hand, and the applications of the pattern stayed on the managed clusters. For the steps, see link:/patterns/multicloud-gitops-vllm/getting-started/#uninstalling-mcg-vllm[Uninstalling the pattern].
+
+The maintainers have not tested the following:
+
+* Removing the applications of the pattern from a managed cluster that keeps running after the uninstall.
+* The regular Azure GPU instance, which is the default, and the eviction of a Spot virtual machine.
+* Importing a managed cluster with the {rh-rhacm} console, the `cm` and `clusteradm` tools, or the `./pattern.sh make import-default-spoke` command. The runs used the {rh-rhacm} command-line import and the auto-import file of the pattern.
+* A kubeconfig that expires, such as one from `oc login`, in the auto-import file.
+* Your own application on every managed cluster, a prebuilt server image, and a list of GPU zones.
+
+For the full list, the versions, and the timings, see the link:https://github.com/eugo-inc/multicloud-gitops-vllm#where-this-has-run[pattern README].
+
+[id="requirements-mcg-vllm"]
+== Requirements
+
+Check the following before you install. For details, see link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing].
+
+* A hub cluster on {ocp} 4.22 or later, the version that the maintainers tested, with cluster administrator access. The hub needs no GPU.
+* One or more managed clusters on {ocp} 4.22 or later that the hub can import, each with:
+** The {ocp-registry} in the `Managed` state, and the `Build` and `ImageRegistry` cluster capabilities enabled, because each managed cluster builds the server image.
+** A storage class that provisions persistent volumes dynamically.
+** An untainted `x86_64` worker node for the image build.
+* A GPU node on each managed cluster:
+** On installer-provisioned clusters on Google Cloud, Azure, and AWS, the pattern creates the GPU node. Your cloud account needs GPU quota for the instance type in the region of the cluster.
+** On other platforms, and on AWS clusters that were installed into existing subnets or that have edge or infrastructure machine sets, add the GPU node yourself.
+* Network access between the hub and each managed cluster. Each managed cluster reaches the API server and the {hashicorp-vault-short} route of the hub. The hub reaches the API server of each managed cluster, for the import and for {hashicorp-vault-short} logins.
+* Network access from the clusters to GitHub, PyPI, container registries, and Hugging Face, the source of the model. The server gets no proxy settings, so a managed cluster that reaches the internet only through a proxy is not supported.
+* If you serve a gated model, a Hugging Face token.
+* Your own fork of the pattern repository on GitHub, and Podman 4.3 or later, Git, and the `oc` CLI on your workstation.
+
+If a managed cluster already runs the {rh-nfd} or the NVIDIA GPU Operator, the pattern can conflict with them. link:/patterns/multicloud-gitops-vllm/getting-started/#deploying-mcg-vllm[Getting started] checks for both Operators before you install.
+
+[id="components-mcg-vllm"]
+== Technologies that the pattern uses
+
+Of the technologies in the following lists, only {rh-ocp} must already run, on the hub and on the managed clusters. The pattern installs the others, or builds them into the server image.
+
+[id="red-hat-technologies-mcg-vllm"]
+=== Red Hat technologies
+
+* {rh-ocp}
+* {rh-gitops}
+* {rh-rhacm-first}
+* The {eso-op} for Red{nbsp}Hat OpenShift
+* The {rh-nfd}
+
+[id="other-technologies-mcg-vllm"]
+=== Other technologies this pattern uses
+
+* The {validated-patterns-op}, a community Operator
+* The NVIDIA GPU Operator, from the certified Operators catalog
+* {hashicorp-vault}, from the {solution-name-upstream} Helm chart
+* vLLM, Ray Serve LLM, and PyTorch, which the server image build installs from PyPI
+* The NVIDIA CUDA image based on Red{nbsp}Hat Universal Base Image 9, as the base of the server image
+
+[id="applications-mcg-vllm"]
+=== Applications that the pattern deploys
+
+* The inference server, on each managed cluster. Ray Serve LLM runs the vLLM engine and serves an OpenAI-compatible API on port 8000. The default model is `Qwen/Qwen2.5-0.5B-Instruct`.
+* The `config-demo` and `hello-world` applications of the {mcg-pattern}, unchanged.
+
+The link:https://github.com/eugo-inc/multicloud-gitops-vllm#what-the-pattern-installs-and-which-versions[pattern README] lists the version of each component.
+
+[id="support-mcg-vllm"]
+== Support
+
+Eugo maintains the pattern and supports it on a best-effort basis through link:https://github.com/eugo-inc/multicloud-gitops-vllm/issues[GitHub issues] in the pattern repository. The maintainers do not guarantee a response time.
+
+For an issue with a product that the pattern deploys, contact the vendor of that product.
+
+To work with Eugo, visit link:https://eugo.io[eugo.io] or write to mailto:info@eugo.io[info@eugo.io].
+
+[id="next-steps-mcg-vllm"]
+== Next steps
+
+* link:/patterns/multicloud-gitops-vllm/getting-started/[Getting started]
+* link:/patterns/multicloud-gitops-vllm/architecture/[Architecture]
+* link:/patterns/multicloud-gitops-vllm/cluster-sizing/[Cluster sizing]
+* link:/patterns/multicloud-gitops-vllm/ideas-for-customization/[Ideas for customization]
+* link:/patterns/multicloud-gitops-vllm/troubleshooting/[Troubleshooting]
+* link:/patterns/multicloud-gitops/[{mcg-pattern}], the pattern that this pattern extends
